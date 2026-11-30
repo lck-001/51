@@ -2,14 +2,16 @@ library;
 
 import 'package:material_core/material_core.dart';
 import 'package:playback_core/playback_core.dart';
+import 'narration_execution.dart';
 
 export 'src/file_learning_store.dart';
 export 'src/external_candidate_media.dart';
 export 'narration_contracts.dart';
+export 'narration_execution.dart';
 
 enum LearningState { pending, partial, ready }
 
-enum ContentOrigin { manual, synthetic, external }
+enum ContentOrigin { manual, synthetic, external, localOsTts }
 
 enum LearningErrorCode {
   invalidInput,
@@ -51,6 +53,7 @@ final class ContentProvenance {
     required this.origin,
     required this.reference,
     this.external,
+    this.localNarration,
   });
   final ContentOrigin origin;
 
@@ -59,6 +62,10 @@ final class ContentProvenance {
 
   /// External declarations are not verified model/copyright claims.
   final ExternalContentSource? external;
+
+  /// Media-only evidence built by the trusted store after result verification.
+  /// Enum values and this data do not grant public creation permission.
+  final NarrationMediaEvidence? localNarration;
 }
 
 enum LearningCandidateState { pendingReview, confirmed, rejected }

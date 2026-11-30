@@ -90,13 +90,39 @@ declaration 8KiB, 32 pending candidates, and 32MiB actual serialized UTF-8 busin
 candidate records retained across all states. Schema4 excludes exactly its three
 strictly validated internal fields (`englishEpoch`, `narrationChoice`, and
 `narrationTextOnlyConfirmationRef`) from that existing business quota. Other
-fields remain counted; full-snapshot and narration-journal limits still apply.
+fields remain counted. Schema5 additionally excludes only `mediaSelection`,
+`narrationBinding`, and `narrationReadyConfirmationRef`, with closed structural
+and relational validation. Journal count and entry-size limits apply separately.
+This experimental FileStore has no uniform manifest byte ceiling; these limits
+must not be described as a whole-library disk or memory quota.
 The business quota counts original plus latest text;
 rejection frees a pending slot but does not delete history or bypass total size.
 The transport also needs its own bounded byte stream/deadline/concurrency before
 JSON parsing. Candidate metadata caps are not a total disk/large-file throughput
 or production multi-user quota guarantee; backups and learning versions are
 separate retained data.
+
+## CV1 N2 owner-controlled narration results
+
+`FileLearningStore.open(..., narrationResourceGate:, narrationWorker:)` accepts
+an owner-trusted runtime adapter. Both default to unavailable. The concrete
+owner-only `runNarration(operationId:, expectedOperationRevision:)` returns a
+durable running ACK; the admitted lifetime includes the actual worker and all
+result writers. There is no public result-JSON submission endpoint.
+
+The worker consumes immutable English and the persisted run tuple. Core checks
+bound terminal evidence, actual WAV bytes and frame ranges, records a result
+intent, registers bytes outside the Learning queue, and CAS-attaches the result.
+Attached still means pending owner confirmation. `confirmNarrationCandidate`
+takes candidate/revision/resultDigest/confirmationRequestId and commits one
+ready edition plus its ACK atomically. Media-only `localOsTts` provenance closes
+to that stored result; public `createVersion` cannot manufacture it.
+
+Unknown run/build/terminal evidence retains the original worker, output, error,
+pending admission and authority. Cancel is a request, not proof of completion.
+Historical ACKs, current applicability and worker termination are separate facts.
+The limited actual public case and remaining integration work are documented in
+[N2 results](../../docs/reviews/CV1-N2-real-public-narration-results.md).
 
 ## Observable readiness
 
@@ -218,25 +244,28 @@ Within the private configured root, the partition is
 `learning.json`, `learning.bak`, `learning.next`, `learning.bak.next`, possible
 `learning.recovery.next`, and `store.marker`. This namespace is separate from
 material_core even when both receive the same root.
-Current envelope is schema4. Readers accept schemas1/2/3 and retain the original
+Current envelope is schema5. Readers accept schemas1/2/3/4 and retain the original
 manual/synthetic/external text records and paused checkpoints. V2 candidates carry
 inputVersion2, originalMedia and optional first-invalidation metadata. Old B1
 records default to inputVersion1 when absent; migration preserves their business
 layout and adds only the internal epoch. Explicit1 also remains text-only. The
 existing business 32MiB/32-pending quota is retained without content eviction.
 
-Migration archives the original validated schema1/2/3 primary and available backup,
-then writes backup4, primary4 and marker4 before exposing a stable scope. A genuine
+Legacy migration archives the original validated schema1/2/3 primary and available
+backup, then completes the reviewed schema4 boundary before upgrading to5. Clean
+schema4 primary/backup are archived individually before backup5, primary5 and
+marker5 are written. The upgrade preserves scope, epochs, journals, ACKs and
+paused checkpoints; it does not call the initial scope/journal initializer. A genuine
 legacy first initialization may lack a backup; a corrupt,
 unreadable or non-file backup is never treated as absent. Interrupted migration
 between old schemas may resume only with a validated original archive and equivalent
-projected snapshots. Any incomplete boundary involving schema4 holds and preserves
+projected snapshots. Any incomplete boundary involving schema4 or5 holds and preserves
 the original peers and marker. The schema boundary is one-way. Conflicting peer
 sequences and inconsistent/unknown marker states hold. Legacy
 archives are diagnostic evidence, never automatic fallback after the boundary.
 
 This is **new readers of old data**, not a downgrade compatibility claim. Old
-binaries reopening completed schema4 cannot read primary or backup. An old
+binaries reopening completed schema5 cannot read primary or backup. An old
 writer already running in memory may ignore new protocols, so upgrades require
 the old learning instance to end first. The owning App must enforce its root OS
 lock for cooperating new processes; this FileStore itself remains single-writer

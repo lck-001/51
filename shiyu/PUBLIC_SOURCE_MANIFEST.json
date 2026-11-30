@@ -34,9 +34,9 @@
     },
     {
       "path": "README.md",
-      "gitBlob": "c7b48bd4611b86bebbb2513795a532fc308b544c",
-      "sizeBytes": 11420,
-      "sha256": "8bd692453d827ff4cc265d177e22a1046900cfb310163b9d24e8094da9687121"
+      "gitBlob": "48106b8fa4d2c26508b0744c464a2b0405409898",
+      "sizeBytes": 11857,
+      "sha256": "36cbc0facb0cb2543be94dde3db98d041ee0d31e6b7b2b10f3a87949827651c2"
     },
     {
       "path": "docs/adr/0001-learning-candidate-confirmation.md",
@@ -130,9 +130,15 @@
     },
     {
       "path": "docs/reviews/CV1-N1-narration-preparation.md",
-      "gitBlob": "1586f78dda0a223252e3b9e46a238f13a72835b9",
-      "sizeBytes": 4445,
-      "sha256": "7b9d06e47cb6d841cc162aff2bd13e494594e4d606fe43cf886aa34966e7971f"
+      "gitBlob": "3a731473fb34b110c55bf56c3c164200eb9ff7a5",
+      "sizeBytes": 4581,
+      "sha256": "e4f764f0448c60f1608c53a742f0604017499be761076f0aac5196b54dbd3272"
+    },
+    {
+      "path": "docs/reviews/CV1-N2-real-public-narration-results.md",
+      "gitBlob": "153a0363628e810ee556a68baed544e7ad1fb2de",
+      "sizeBytes": 4784,
+      "sha256": "ade39ff4a6f8d40f29fcb3dff9ba8b0357057c0ef910837615ac81009ac3b569"
     },
     {
       "path": "docs/reviews/M13-android-adapter-gate.md",
@@ -628,9 +634,9 @@
     },
     {
       "path": "packages/client_shell/lib/client_shell.dart",
-      "gitBlob": "289ab6ff1b57176c10d2a5fc002288c518ea1234",
-      "sizeBytes": 89867,
-      "sha256": "adbc789b9ea3f3b46aaeb65f51cd950d9b5d0bc37120cf9f314b1592027f8720"
+      "gitBlob": "c5722e53cab35785128d31a87729d897b1b38e7e",
+      "sizeBytes": 89915,
+      "sha256": "853c711e047a95ff6c6cc4f9dbc97143847047e33cb8089de68809ee0cc672c6"
     },
     {
       "path": "packages/client_shell/lib/src/assistant_connection_widgets.dart",
@@ -766,21 +772,27 @@
     },
     {
       "path": "packages/learning_core/README.md",
-      "gitBlob": "1c3b3d9ba532dff18a54b6792e365238c2a505e5",
-      "sizeBytes": 18663,
-      "sha256": "a643d165c6b935e791fcc367081919a44f69a9233296207c0bb22f6c37fccb7c"
+      "gitBlob": "bd5b722d91b856f29af2176cc44657ef47a31a55",
+      "sizeBytes": 20570,
+      "sha256": "db944d1719e2b37d58da366362e68896cd117505902229fd7593856356f6d855"
     },
     {
       "path": "packages/learning_core/lib/learning_core.dart",
-      "gitBlob": "96b401b1780b943bdab00704624473d9d501b8d6",
-      "sizeBytes": 13972,
-      "sha256": "775bbb55f6f263e2ca85b545abf3e63123371d336d638f4f50806dc58a0c74e6"
+      "gitBlob": "b9ba84574efa5cbf53131ff36e4ab1c8bd58e874",
+      "sizeBytes": 14281,
+      "sha256": "3c6290643d287b84a0ef4f381a7dde504dfffca865083fa8c4a60fd6964ba6e3"
     },
     {
       "path": "packages/learning_core/lib/narration_contracts.dart",
-      "gitBlob": "2a9d56dfc0848f1d44cec5e9b8da6b125af7950f",
-      "sizeBytes": 18087,
-      "sha256": "fd7633c03db04be4184cc91b4cfe411dd3153096b4fb0b880b4819d963056fdb"
+      "gitBlob": "5a176233752d73c588f75a9ba5c4a33df03a0d82",
+      "sizeBytes": 18594,
+      "sha256": "68898d7a3095e9c081b024d318bdb154d7796d15dccfccecbb1a2d95d0511bf4"
+    },
+    {
+      "path": "packages/learning_core/lib/narration_execution.dart",
+      "gitBlob": "550d909f59c858a00bc63e455163b9962888ce37",
+      "sizeBytes": 7649,
+      "sha256": "974f4581f0d74f7bb43397f1a7ae956d542a17dc436ec02d04f1b88c3db91d3d"
     },
     {
       "path": "packages/learning_core/lib/src/external_candidate_media.dart",
@@ -790,33 +802,39 @@
     },
     {
       "path": "packages/learning_core/lib/src/file_learning_candidates.dart",
-      "gitBlob": "f65f032429f7d3e83f792b55d1c9e567e0d81272",
-      "sizeBytes": 31813,
-      "sha256": "8089b4f659bea7a5e78c012cb595920fd2a3061b024f35f03dcc548df6bf9690"
+      "gitBlob": "989c920a24a0f8aba257fa990104de35a48a7305",
+      "sizeBytes": 32789,
+      "sha256": "d0e675b69b1a26aec8344c8a5a5ec742793300c55bc17ee52c20926abc6754b2"
     },
     {
       "path": "packages/learning_core/lib/src/file_learning_media_candidates.dart",
-      "gitBlob": "1372584aad5ac9982b793c73b0950958d67a09a1",
-      "sizeBytes": 9598,
-      "sha256": "2612ff7d59d81aeb40168fac7f03017ff873592cc769f93f56abf17afb0b3f24"
+      "gitBlob": "3c09078d880bfb6155d940dc479d1f5c50ea3069",
+      "sizeBytes": 9788,
+      "sha256": "f4cbfc61efd87f30b05163e39fb362e5122122e91b8d9c8d56e9e67469f642f3"
     },
     {
       "path": "packages/learning_core/lib/src/file_learning_narration.dart",
-      "gitBlob": "54898c3307ff01956082164d6132b93c678dbf9a",
-      "sizeBytes": 26327,
-      "sha256": "09aaf1f645c7a7886e5792e7566b82783bb51ff7edfc7b729f13b612f1225df6"
+      "gitBlob": "643e49c1e69e67b4b90f1f7d82aeb28b9651abe7",
+      "sizeBytes": 28642,
+      "sha256": "b938f39ff8089fbc5e8ecefc0bbcd9e2a92a547bacf5209854232043d8bacac2"
+    },
+    {
+      "path": "packages/learning_core/lib/src/file_learning_narration_results.dart",
+      "gitBlob": "6cd11edc7278ae641085c120ed1dbf88394de731",
+      "sizeBytes": 45960,
+      "sha256": "b1513fc07a065e2fd38e33878636dee4b8900122b741d2302f72deeb7d6f3bbe"
     },
     {
       "path": "packages/learning_core/lib/src/file_learning_narration_validation.dart",
-      "gitBlob": "750e1dd372dfba59cbe531adbca9b977574d23ec",
-      "sizeBytes": 16027,
-      "sha256": "1e043cb88c1512eb0b32196c213cbd6650ab273c28791050bb0426a05d9cf46d"
+      "gitBlob": "80f8751da71c6f31b15f5a44213bc5eda206b36f",
+      "sizeBytes": 16535,
+      "sha256": "8167087605ec9092eb71e8545434d8837f7f71de4aa992e742dd7a31dc9b53c9"
     },
     {
       "path": "packages/learning_core/lib/src/file_learning_store.dart",
-      "gitBlob": "accc894d60c0f159e2cf48e81126391a633d4e2f",
-      "sizeBytes": 46238,
-      "sha256": "241b08087a234a66c2c261a625674f923393f5ec3a929341f37a57d4cdc5eaa5"
+      "gitBlob": "513060a654197b59bdc443f9f2e62846c179d7a3",
+      "sizeBytes": 49210,
+      "sha256": "8921826d30218a015540c2dd32addb93ac2efbee79fa9e4b44f6a450d3a60f38"
     },
     {
       "path": "packages/learning_core/lib/src/narration_codec.dart",
@@ -850,9 +868,9 @@
     },
     {
       "path": "packages/learning_core/test/candidate_independent.dart",
-      "gitBlob": "7af1961bb93de6ae9e60a436d45b9bb02aa36d2b",
-      "sizeBytes": 24549,
-      "sha256": "7f4d8ea43a248750ba492942aa5fbad7a9df218fca0b2ccc86018c0e8b146f52"
+      "gitBlob": "505bfed28da62e7f8bb08ab1e646c107cf23af59",
+      "sizeBytes": 28863,
+      "sha256": "1e3434702a94204d00f4feff8de20b61ae4e3f30bd7c8eb10d45a47e52fd5ea3"
     },
     {
       "path": "packages/learning_core/test/candidate_local_regression.dart",
@@ -886,9 +904,9 @@
     },
     {
       "path": "packages/learning_core/test/media_candidate_regression.dart",
-      "gitBlob": "4bb7de2bb63752e5a52f3a5abc811172f8a46ceb",
-      "sizeBytes": 35927,
-      "sha256": "f38b80d397507010df6920f8fa91e3ba1055103fc074deb8a98990aacf0b45a6"
+      "gitBlob": "fdd5999a64b361c26597f5894795d4d69304ed73",
+      "sizeBytes": 37059,
+      "sha256": "9f3241bec4a6644bb6cd36c6d01db19869f6bb08847d10993b17eac952354838"
     },
     {
       "path": "packages/learning_core/test/media_seams_regression.dart",
@@ -898,9 +916,9 @@
     },
     {
       "path": "packages/learning_core/test/narration_ack_recovery_regression.dart",
-      "gitBlob": "eeb17e5e15f4e89fb9dbc4aba5b6428e29d08830",
-      "sizeBytes": 4209,
-      "sha256": "f3971daa08913ff33dca44f469ab95b93d01f4fca410120a42f5f4d3cca2c023"
+      "gitBlob": "fd5ecd7bd9c6e8c52f1d6b02dbccae6b75337712",
+      "sizeBytes": 4232,
+      "sha256": "72fcee96c403451e85d3b0211890acd3efd5ca19185e1098f90074e4646473de"
     },
     {
       "path": "packages/learning_core/test/narration_codec_regression.dart",
@@ -909,10 +927,16 @@
       "sha256": "45eb6b3d5b07c012febf9305347208ee311c196ad5b36364e24abb8e34154b53"
     },
     {
+      "path": "packages/learning_core/test/narration_execution_regression.dart",
+      "gitBlob": "ec46df93b8d5e42d51aaeefcae9dc8b896597e65",
+      "sizeBytes": 4561,
+      "sha256": "046326d8c6f4e6f9871cf76b574a7aa87199d0dcbde9339b43e07a6222b11e09"
+    },
+    {
       "path": "packages/learning_core/test/narration_operation_regression.dart",
-      "gitBlob": "75194e18865d2bdad9ff220f6a5c078a991c1e49",
-      "sizeBytes": 31179,
-      "sha256": "a75630e1ea38024cd22e94e4f19abd27d74c0659d29b491cc2ce36560fb7cd78"
+      "gitBlob": "dc186a113faa2d693f0af8a89f82cb584c99551e",
+      "sizeBytes": 31544,
+      "sha256": "6a4d622b1a0587599b8fb77ef708ca2b9e28f0f670277c1c8df0ef23b42a12d1"
     },
     {
       "path": "packages/learning_core/test/narration_prepare_regression.dart",
@@ -922,15 +946,33 @@
     },
     {
       "path": "packages/learning_core/test/narration_recovery_regression.dart",
-      "gitBlob": "6a91a7aacf377f73417d21962b6dc3673e413346",
-      "sizeBytes": 20011,
-      "sha256": "8de4d81ef74a47acd7e65f35bfaf2e41e7b716596c72a071f4d09feb976b4b4d"
+      "gitBlob": "dad6e6b471a259be36ec2c1415c26b46631ea0af",
+      "sizeBytes": 20190,
+      "sha256": "60e44eeef12794c035c8dc7b021718bdcde31935463e182ac4e733155f84ee1f"
+    },
+    {
+      "path": "packages/learning_core/test/narration_result_integrity_regression.dart",
+      "gitBlob": "70c894ab866a800b400628c2fd17cbc483ed623e",
+      "sizeBytes": 3637,
+      "sha256": "0b2125802329f9cd4fc3f7f841e405e5a2b5e943d085b53858f1fb193eeaf67c"
+    },
+    {
+      "path": "packages/learning_core/test/narration_result_recovery_regression.dart",
+      "gitBlob": "39d3a3e223d8dfacdd6b8016d00652d7ac1598ba",
+      "sizeBytes": 38511,
+      "sha256": "fa39dac301fd0d0338b74180d63b70920239903e25024ecfa2da50085b190403"
+    },
+    {
+      "path": "packages/learning_core/test/narration_result_regression.dart",
+      "gitBlob": "9dc160da67f4c8d28daa654abd9b0a0e6d198901",
+      "sizeBytes": 27558,
+      "sha256": "70877bf6244a8fd76f86b5eb77d53717468b5a6289239dc4084343b8dfc40db1"
     },
     {
       "path": "packages/learning_core/test/narration_scope_regression.dart",
-      "gitBlob": "6dcb72f3c8809735830fbae263b8e71dd52e0efd",
-      "sizeBytes": 3029,
-      "sha256": "2d0fd54961d78b190f679a31daaa996b31d5a66ae60a967dda855d659bb4dddc"
+      "gitBlob": "b3cf07cb20f446e4ef42524edfeeb0a6fbb0af09",
+      "sizeBytes": 3723,
+      "sha256": "af7c92ca4ac6d66ff7f51172c843887ae405ab858b40562119eabaa65a66530d"
     },
     {
       "path": "packages/learning_core/test/support.dart",
@@ -3004,9 +3046,9 @@
     },
     {
       "path": "validation/playback-01/lib/client_private_storage.dart",
-      "gitBlob": "eec71e278ed0136161cb3dc464994665258b56fc",
-      "sizeBytes": 13584,
-      "sha256": "997be871fd916b903d6cad31d5c882e411c91fb62fa8a677fe7b3b32fde42257"
+      "gitBlob": "768525574986aede15f36199d2130739a70e584e",
+      "sizeBytes": 13666,
+      "sha256": "f6cdea03b17437f6c4ca54963414cfbec20bf5e5801605f5077c3a1d06fb3b2d"
     },
     {
       "path": "validation/playback-01/lib/client_retirement.dart",
@@ -3049,6 +3091,12 @@
       "gitBlob": "c9c566e73fa2d14c99f8d56ec110459cd59ba5f3",
       "sizeBytes": 4547,
       "sha256": "a9222a933c6ca16595708319733432f67e92859f4099f3f8fe56b5459c48afe3"
+    },
+    {
+      "path": "validation/playback-01/lib/loopback_public_narration_worker.dart",
+      "gitBlob": "19cba539979d19d6efdf2b7fb4e09203ad886872",
+      "sizeBytes": 9265,
+      "sha256": "f433d10bb1fca681c18bfd035ee0f90cd49bdcc59bc186e0fc1501cc818dd73e"
     },
     {
       "path": "validation/playback-01/lib/main.dart",
@@ -3207,6 +3255,12 @@
       "sha256": "ee417aca0ef7c088d6183b01d11e45ad2771da92c7833fa9474fe4569863d7c4"
     },
     {
+      "path": "validation/playback-01/test/loopback_public_worker_regression.dart",
+      "gitBlob": "777d15a9910823d4e291110deab070cd9bd58a37",
+      "sizeBytes": 9394,
+      "sha256": "95e682ff9be09af0bcb04f0ff6aeb3664f5f6f837851d26afc04ad0687c33783"
+    },
+    {
       "path": "validation/playback-01/test/material_candidate_composition_test.dart",
       "gitBlob": "0e5eece807c0a4af639cdb6426ac4aa9847e5c4e",
       "sizeBytes": 19263,
@@ -3217,6 +3271,12 @@
       "gitBlob": "13613b96f0f4cbef3cc142e3f9e95d6cc0e502c8",
       "sizeBytes": 5794,
       "sha256": "81f2ebb409872cdc7be6d191e54cb353839808478641db34c04c2f839392f78f"
+    },
+    {
+      "path": "validation/playback-01/test/narration_worker_owner_lifecycle_test.dart",
+      "gitBlob": "4c49c1c20b7363c9e9a99a17fdb44820ca3a05a0",
+      "sizeBytes": 5978,
+      "sha256": "1d1babe29b0cd9b9bbe7e45841e99e59f654c573f603b9bdc464e27b7c4ed9e2"
     },
     {
       "path": "validation/playback-01/test/navigator_retirement_test.dart",

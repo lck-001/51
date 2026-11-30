@@ -232,8 +232,12 @@ extension _FileLearningMediaCandidates on FileLearningStore {
     Map<String, dynamic> c,
     Map<String, dynamic> v, {
     Map<String, dynamic>? authority,
-  }
-  ) {
+  }) {
+    if (c.containsKey('narrationReadyConfirmationRef')) {
+      if (!this._readyConfirmationProven(c, v, authority ?? _data))
+        _fail(LearningErrorCode.invalidInput);
+      return;
+    }
     if (c.containsKey('narrationTextOnlyConfirmationRef')) {
       final snapshot = authority ?? _data;
       if (!snapshot.containsKey('scopeId') ||

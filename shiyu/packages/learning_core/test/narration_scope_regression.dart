@@ -79,8 +79,28 @@ Future<void> main() async {
       ),
       'clean migration must not be held',
     );
+    for (final name in ['learning.json', 'learning.bak']) {
+      final current = jsonDecode(
+        await File('${partition.path}/$name').readAsString(),
+      ) as Map;
+      check(
+        current['schema'] == 5 && current['payload']['scopeId'] == scope,
+        'schema5 peers must preserve the single migrated scope',
+      );
+    }
+    check(
+      await File('${partition.path}/store.marker').readAsString() ==
+          'learning_core:5',
+      'schema5 marker required',
+    );
+    check(
+      await File('${partition.path}/learning.schema3.snapshot')
+              .readAsString() ==
+          legacy,
+      'original schema3 bytes must remain exact',
+    );
     stdout.writeln(
-      'PASS schema3-to4 keeps stable scope without inventing learning content',
+      'PASS schema3-to4-to5 keeps stable scope and original bytes without inventing learning content',
     );
   } catch (error) {
     exitCode = 1;

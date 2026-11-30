@@ -584,6 +584,8 @@ final class NarrationOperationView {
     this.snapshotReady = false,
     this.activeConsent = false,
     this.historicalReceipt,
+    this.resultReceipt,
+    this.workerTerminal,
     this.snapshotSha256,
     this.inputRevision,
     this.englishEpoch,
@@ -594,6 +596,15 @@ final class NarrationOperationView {
   final NarrationOperationState state;
   final bool currentlyApplicable, snapshotReady, activeConsent;
   final NarrationReceipt? historicalReceipt;
+
+  /// Historical result acceptance, independently of current applicability.
+  /// Replaying this receipt never reattaches an invalidated binding.
+  final NarrationReceipt? resultReceipt;
+
+  /// True only with bound evidence that the actual worker and all its writers
+  /// ended. This does not mean success. Null means no complete terminal proof;
+  /// cancellation, failure state, a deadline or receipt alone cannot prove it.
+  final bool? workerTerminal;
   final String? snapshotSha256, reasonCode;
   final int? inputRevision, englishEpoch;
 }

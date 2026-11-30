@@ -45,7 +45,7 @@ Future<void> writeSnapshot(File f, Map<String, dynamic> p, int schema) async =>
       flush: true,
     );
 
-// Reconstruct the historical schema2 layout instead of relabelling schema4.
+// Reconstruct the historical schema2 layout instead of relabelling schema5.
 // Keep every business field and its original declaration/hash unchanged.
 Map<String, dynamic> legacySchema2(Map<String, dynamic> current) {
   final old = jsonDecode(jsonEncode(current)) as Map<String, dynamic>;
@@ -56,6 +56,9 @@ Map<String, dynamic> legacySchema2(Map<String, dynamic> current) {
     'narrationConsents',
     'narrationSnapshotIntents',
     'narrationTextOnlyConfirmations',
+    'narrationResultIntents',
+    'narrationResultReceipts',
+    'narrationReadyConfirmations',
   ]) {
     old.remove(key);
   }
@@ -65,7 +68,10 @@ Map<String, dynamic> legacySchema2(Map<String, dynamic> current) {
     record.remove('englishEpoch');
     expectThat(
       !record.containsKey('narrationChoice') &&
-          !record.containsKey('narrationTextOnlyConfirmationRef'),
+          !record.containsKey('narrationTextOnlyConfirmationRef') &&
+          !record.containsKey('mediaSelection') &&
+          !record.containsKey('narrationBinding') &&
+          !record.containsKey('narrationReadyConfirmationRef'),
       'historical fixture must not discard a real narration choice',
     );
   }
@@ -685,7 +691,7 @@ Future<void> main(List<String> args) async {
     }),
   );
   await c.run(
-    'actual old schema1 writer fixture migrates to4 preserving manual PCM checkpoint and archive bytes',
+    'actual old schema1 writer fixture migrates to5 preserving manual PCM checkpoint and archive bytes',
     () async => inSandbox((root) async {
       final fixture = await b1.legacyFixture(root);
       final h = b1.Harness(root, ownerId: fixture['ownerId'] as String);
@@ -704,12 +710,12 @@ Future<void> main(List<String> args) async {
         expectThat(
           (jsonDecode(await lf(h, 'learning.json').readAsString())
                       as Map)['schema'] ==
-                  4 &&
+                  5 &&
               (jsonDecode(await lf(h, 'learning.bak').readAsString())
                       as Map)['schema'] ==
-                  4 &&
-              await lf(h, 'store.marker').readAsString() == 'learning_core:4',
-          'both4 and completed marker',
+                  5 &&
+              await lf(h, 'store.marker').readAsString() == 'learning_core:5',
+          'both5 and completed marker',
         );
         final files = fixture['files'] as Map;
         final k = files.keys.singleWhere(
@@ -984,8 +990,8 @@ Future<void> main(List<String> args) async {
                     (issue) => issue.startsWith('recovery_hold:'),
                   ) &&
                   await lf(h, 'store.marker').readAsString() ==
-                      'learning_core:4',
-              'completed schema4 marker has no hold or invented candidates',
+                      'learning_core:5',
+              'completed clean schema4 boundary can migrate5 without invented candidates',
             );
           } else {
             await assertHold(h, 'a' * 32);
@@ -1003,8 +1009,30 @@ Future<void> main(List<String> args) async {
                 files[primary],
             'exact legacy source archive survives VM crash',
           );
+          if (complete) {
+            expectThat(
+              base64Encode(
+                        await lf(h, 'learning.schema4.snapshot').readAsBytes(),
+                      ) ==
+                      atCrash['learning.json'] &&
+                  base64Encode(
+                        await lf(
+                          h,
+                          'learning.schema4.backup.snapshot',
+                        ).readAsBytes(),
+                      ) ==
+                      atCrash['learning.bak'],
+              'clean completed schema4 peers are archived exactly before upgrade5',
+            );
+          }
+          final stable = complete
+              ? <String, String>{
+                  for (final name in atCrash.keys)
+                    name: base64Encode(await lf(h, name).readAsBytes()),
+                }
+              : atCrash;
           for (var reopen = 0; reopen < 2; reopen++) {
-            for (final entry in atCrash.entries) {
+            for (final entry in stable.entries) {
               expectThat(
                 base64Encode(await lf(h, entry.key).readAsBytes()) ==
                     entry.value,

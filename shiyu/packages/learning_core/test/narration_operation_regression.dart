@@ -53,6 +53,10 @@ final class ControlledMaterials
   final FileMaterialStore real;
   bool blockSourceRead = false;
   String? unreadableArtifact;
+  bool blockArtifactReads = false;
+  int blockedArtifactReads = 0;
+  final artifactReadsEntered = Completer<void>(),
+      releaseArtifactReads = Completer<void>();
   bool blockLookup = false, blockRegistration = false;
   Object? lookupError;
   int registerCalls = 0;
@@ -113,7 +117,12 @@ final class ControlledMaterials
   Future<ArtifactRef> importArtifact(Uint8List bytes) =>
       real.importArtifact(bytes);
   @override
-  Future<Uint8List> readArtifact(ArtifactRef ref) {
+  Future<Uint8List> readArtifact(ArtifactRef ref) async {
+    if (blockArtifactReads) {
+      if (++blockedArtifactReads >= 2 && !artifactReadsEntered.isCompleted)
+        artifactReadsEntered.complete();
+      await releaseArtifactReads.future;
+    }
     if (ref.artifactId == unreadableArtifact)
       throw const MaterialStoreException(MaterialErrorCode.missingArtifact);
     return real.readArtifact(ref);

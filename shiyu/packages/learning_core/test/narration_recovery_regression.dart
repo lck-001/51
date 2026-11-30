@@ -91,6 +91,8 @@ class Lab {
       'learning.schema1.snapshot',
       'learning.schema2.snapshot',
       'learning.schema3.snapshot',
+      'learning.schema4.snapshot',
+      'learning.schema4.backup.snapshot',
     ])
       if (await file(name).exists()) name: await file(name).readAsBytes(),
   };
@@ -250,13 +252,13 @@ Future<void> main() async {
         for (final name in ['learning.json', 'learning.bak']) {
           final raw = jsonDecode(await lab.file(name).readAsString()) as Map;
           check(
-            raw['schema'] == 4 && raw['payload']['scopeId'] == scope,
-            'two schema4 authorities must share scope',
+            raw['schema'] == 5 && raw['payload']['scopeId'] == scope,
+            'two schema5 authorities must share the migrated scope',
           );
         }
         check(
-          await lab.file('store.marker').readAsString() == 'learning_core:4',
-          'marker4 missing',
+          await lab.file('store.marker').readAsString() == 'learning_core:5',
+          'marker5 missing',
         );
         await learning.close();
         learning = null;
@@ -539,6 +541,7 @@ Future<void> main() async {
           await lab.file('learning.json').readAsString(),
         ) as Map<String, dynamic>;
         final payload = raw['payload'] as Map<String, dynamic>;
+        final currentSchema = raw['schema'] as int;
         final op =
             (payload['narrationOperations'] as Map)[accepted.operationId]
                 as Map;
@@ -563,9 +566,9 @@ Future<void> main() async {
         op.remove('snapshotRef');
         intent.remove('artifactRef');
         await lab.seed(
-          envelope(4, payload),
-          envelope(4, payload),
-          'learning_core:4',
+          envelope(currentSchema, payload),
+          envelope(currentSchema, payload),
+          'learning_core:$currentSchema',
         );
         await lab.heldOrCorruptWithoutNewScope();
       } finally {

@@ -20,7 +20,7 @@ prepare 返回已持久化的 preparing 回执后，在 Learning 队列外读取
 
 涉及 schema4 的迁移中出现新旧 schema 或 marker 混合时保留原文件并停止写入，历史可读证据仍可读取。该行为替代此前跨新边界的自动续迁移，防止未经证明的快照成为写入权威。
 
-旧候选的业务内容预算保持原值。只有严格校验的 `englishEpoch`、`narrationChoice`、`narrationTextOnlyConfirmationRef` 三项内部字段另行计算；禁止通过任意字段或前缀逃避原业务容量限制。全快照大小和日志数量限制继续生效。
+旧候选的业务内容预算保持原值。只有严格校验的 `englishEpoch`、`narrationChoice`、`narrationTextOnlyConfirmationRef` 三项内部字段另行计算；禁止通过任意字段或前缀逃避原业务容量限制。原业务预算与日志数量限制继续生效。后续代码复核澄清：当前实验文件存储没有统一 manifest 字节硬限，不能把局部配额当作全库大小保证。
 
 ## 验证与审查
 

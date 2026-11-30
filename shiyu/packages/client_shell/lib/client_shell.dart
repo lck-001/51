@@ -1901,6 +1901,7 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
     ContentOrigin.manual => '人工整理',
     ContentOrigin.synthetic => '合成示例',
     ContentOrigin.external => '外部助手提供',
+    ContentOrigin.localOsTts => '本机朗读',
   };
   String _time(Duration value) =>
       '${value.inMinutes.toString().padLeft(2, '0')}:${(value.inSeconds % 60).toString().padLeft(2, '0')}';

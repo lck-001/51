@@ -15,6 +15,7 @@ part 'file_learning_candidates.dart';
 part 'file_learning_media_candidates.dart';
 part 'file_learning_narration_validation.dart';
 part 'file_learning_narration.dart';
+part 'file_learning_narration_results.dart';
 
 /// File-backed single-writer experiment; never opens a player or calls AI.
 final class FileLearningStore
@@ -23,17 +24,24 @@ final class FileLearningStore
         LearningCandidateStore,
         LearningMediaCandidateStore,
         NarrationFacade {
-  FileLearningStore._(this._root, this._materials, this._narrationResourceGate);
+  FileLearningStore._(
+    this._root,
+    this._materials,
+    this._narrationResourceGate,
+    this._narrationWorker,
+  );
   static Future<FileLearningStore> open({
     required Directory root,
     required MaterialStore materials,
     NarrationResourceGate narrationResourceGate =
         const UnavailableNarrationResourceGate(),
+    NarrationWorker? narrationWorker,
   }) async {
     final store = FileLearningStore._(
       root.absolute,
       materials,
       narrationResourceGate,
+      narrationWorker,
     );
     try {
       await store._load();
@@ -48,6 +56,10 @@ final class FileLearningStore
   final Directory _root;
   final MaterialStore _materials;
   final NarrationResourceGate _narrationResourceGate;
+  final NarrationWorker? _narrationWorker;
+  final Map<String, Completer<void>> _narrationStops = {};
+  String? _activeNarrationWorker;
+  final Map<String, List<Object>> _narrationUnknownOutputs = {};
   late Directory _partition;
   late Map<String, dynamic> _data;
   late LearningRecoveryReport _report;
@@ -97,6 +109,21 @@ final class FileLearningStore
   }) => this._cancelNarration(operationId, expectedOperationRevision);
   void retireNarrationAdmission() => this._retireNarration();
   Future<void> drainNarrationOperations() => this._drainNarration();
+  Future<NarrationOperationView> runNarration({
+    required String operationId,
+    required int expectedOperationRevision,
+  }) => this._runNarration(operationId, expectedOperationRevision);
+  Future<LearningVersion> confirmNarrationCandidate({
+    required String candidateId,
+    required int expectedRevision,
+    required String resultDigest,
+    required String confirmationRequestId,
+  }) => this._confirmNarrationReady(
+    candidateId,
+    expectedRevision,
+    resultDigest,
+    confirmationRequestId,
+  );
 
   /// Owner-only explicit opt-out. This is deliberately absent from AgentBridge
   /// and the existing receive/review capability's implicit confirmation method.
@@ -171,9 +198,20 @@ final class FileLearningStore
   Map<String, dynamic> _provenance(
     ContentProvenance p, {
     bool allowExternal = false,
+    bool allowLocal = false,
   }) {
     if (!_references.hasMatch(p.reference))
       _fail(LearningErrorCode.invalidInput);
+    if (p.origin == ContentOrigin.localOsTts) {
+      if (!allowLocal || p.external != null || p.localNarration == null)
+        _fail(LearningErrorCode.invalidInput);
+      return {
+        'origin': p.origin.name,
+        'reference': p.reference,
+        'localNarration': p.localNarration!.toRecord(),
+      };
+    }
+    if (p.localNarration != null) _fail(LearningErrorCode.invalidInput);
     if (p.origin == ContentOrigin.external) {
       if (!allowExternal || p.external == null)
         _fail(LearningErrorCode.invalidInput);
@@ -194,6 +232,11 @@ final class FileLearningStore
         external: p['external'] == null
             ? null
             : this._externalView(p['external']),
+        localNarration: p['localNarration'] == null
+            ? null
+            : this._localNarrationEvidence(
+                p['localNarration'] as Map<String, dynamic>,
+              ),
       );
   ArtifactRef _artifact(Map<String, dynamic> p) => ArtifactRef(
     ownerId: p['ownerId'] as String,
@@ -231,19 +274,38 @@ final class FileLearningStore
   void _validate(
     Map<String, dynamic> p, {
     bool legacy = false,
-    int schema = 4,
+    int schema = 5,
   }) {
     bool id(Object? v) => v is String && _ids.hasMatch(v);
     bool time(Object? v) =>
         v is String && v.endsWith('Z') && DateTime.tryParse(v) != null;
-    bool provenance(Object? v) {
+    bool provenance(Object? v, {bool media = false}) {
       if (v is! Map<String, dynamic> ||
           !ContentOrigin.values.any((e) => e.name == v['origin']) ||
           v['reference'] is! String ||
           !_references.hasMatch(v['reference'] as String))
         return false;
-      if (v.keys.any((k) => !{'origin', 'reference', 'external'}.contains(k)))
+      if (v.keys.any(
+        (k) =>
+            !{'origin', 'reference', 'external', 'localNarration'}.contains(k),
+      ))
         return false;
+      if (v['origin'] == 'localOsTts') {
+        if (!media ||
+            schema < 5 ||
+            v['external'] != null ||
+            v['localNarration'] is! Map<String, dynamic>)
+          return false;
+        try {
+          this._localNarrationEvidence(
+            v['localNarration'] as Map<String, dynamic>,
+          );
+        } catch (_) {
+          return false;
+        }
+        return true;
+      }
+      if (v.containsKey('localNarration')) return false;
       if (v['origin'] == 'external') {
         if (legacy || v['external'] == null) return false;
         try {
@@ -306,7 +368,7 @@ final class FileLearningStore
       if (m != null) {
         if (m is! Map<String, dynamic> ||
             !id(m['id']) ||
-            !provenance(m['provenance']) ||
+            !provenance(m['provenance'], media: true) ||
             m['artifact'] is! Map<String, dynamic> ||
             m['timings'] is! List)
           bad();
@@ -415,7 +477,8 @@ final class FileLearningStore
     if ((envelope['schema'] != 1 &&
             envelope['schema'] != 2 &&
             envelope['schema'] != 3 &&
-            envelope['schema'] != 4) ||
+            envelope['schema'] != 4 &&
+            envelope['schema'] != 5) ||
         envelope['payload'] is! Map<String, dynamic>) {
       throw const FormatException('invalid_learning_manifest');
     }
@@ -436,13 +499,14 @@ final class FileLearningStore
     File destination,
     Map<String, dynamic> p, {
     File? temp,
+    int schema = 5,
   }) async {
     final next = temp ?? _file('learning.next');
     await _regular(destination);
     await _regular(next);
     await next.writeAsString(
       jsonEncode({
-        'schema': 4,
+        'schema': schema,
         'payload': p,
         'sha256': _hash(utf8.encode(jsonEncode(p))),
       }),
@@ -590,6 +654,8 @@ final class FileLearningStore
       'learning.schema1.backup.snapshot.next',
       'learning.schema2.backup.snapshot.next',
       'learning.schema3.backup.snapshot.next',
+      'learning.schema4.snapshot.next',
+      'learning.schema4.backup.snapshot.next',
     ]) {
       if (await FileSystemEntity.type(_file(name).path, followLinks: false) !=
           FileSystemEntityType.notFound)
@@ -599,6 +665,7 @@ final class FileLearningStore
     if (primary == null && backup == null) {
       if (!fresh) {
         if (marker == 'learning_core:4' ||
+            marker == 'learning_core:5' ||
             (_declaredSnapshotSchemas[_file('learning.json').path] ?? 0) >= 4 ||
             (_declaredSnapshotSchemas[_file('learning.bak').path] ?? 0) >= 4) {
           await _persistHold('migration_uncertain');
@@ -613,13 +680,14 @@ final class FileLearningStore
         'candidates': <String, dynamic>{},
         'candidateDeliveries': <String, dynamic>{},
       });
+      this._addNarrationResultsPayload(_data);
       await _replace(
         _file('learning.bak'),
         _data,
         temp: _file('learning.bak.next'),
       );
       await _replace(_file('learning.json'), _data);
-      await _writeMarker4();
+      await this._writeMarker5();
       status = LearningRecoveryStatus.initialized;
     } else {
       final primaryPath = _file('learning.json').path;
@@ -628,6 +696,12 @@ final class FileLearningStore
       final bs = _snapshotSchemas[backupPath];
       final declaredPrimary = _declaredSnapshotSchemas[primaryPath];
       final declaredBackup = _declaredSnapshotSchemas[backupPath];
+      final boundary =
+          marker == 'learning_core:5' ||
+              (declaredPrimary ?? 0) >= 5 ||
+              (declaredBackup ?? 0) >= 5
+          ? 5
+          : 4;
       final newSchemaObserved =
           marker == 'learning_core:4' ||
           (declaredPrimary != null && declaredPrimary >= 4) ||
@@ -635,9 +709,9 @@ final class FileLearningStore
       if (newSchemaObserved) {
         // A valid schema4 is preferred for read-only evidence; never project it
         // down to schema3 or reconstruct a missing scope from older backup.
-        if (ps == 4 && primary != null) {
+        if (ps == boundary && primary != null) {
           _data = primary;
-        } else if (bs == 4 && backup != null) {
+        } else if (bs == boundary && backup != null) {
           _data = backup;
           status = LearningRecoveryStatus.recoveredFromBackup;
           issues.add('backup_used');
@@ -647,8 +721,8 @@ final class FileLearningStore
         final sequenceConflict =
             primary != null &&
             backup != null &&
-            ps == 4 &&
-            bs == 4 &&
+            ps == boundary &&
+            bs == boundary &&
             (((primary['sequence'] as int) < (backup['sequence'] as int)) ||
                 (primary['sequence'] as int) - (backup['sequence'] as int) >
                     1 ||
@@ -659,9 +733,9 @@ final class FileLearningStore
           _data = backup; // Read-only evidence, never a repair/write authority.
           issues.add('backup_newer_conflict');
         }
-        if (ps != 4 ||
-            bs != 4 ||
-            marker != 'learning_core:4' ||
+        if (ps != boundary ||
+            bs != boundary ||
+            marker != 'learning_core:$boundary' ||
             primary == null ||
             backup == null ||
             primary['scopeId'] != backup['scopeId'] ||
@@ -754,6 +828,12 @@ final class FileLearningStore
         }
       }
     }
+    if (_hold == null && !_data.containsKey('narrationResultIntents')) {
+      await this._migrateNarrationResultsSchema();
+    }
+    if (_hold == null && this._hasUnfinishedNarrationRun()) {
+      await _persistHold('authority_unavailable');
+    }
     if (_hold != null) {
       issues.add('recovery_hold:$_hold');
       if (_hold == 'marker_invalid' || _hold == 'migration_uncertain')
@@ -787,6 +867,7 @@ final class FileLearningStore
       );
       await _replace(_file('learning.json'), next);
       _data = next;
+      this._signalRevokedRuns();
     } catch (_) {
       _writeBlocked = true;
       await _persistHold('authority_unavailable');
@@ -874,9 +955,10 @@ final class FileLearningStore
         final bytes = await _materials.readArtifact(artifact);
         duration = inspectPcmWave(
           bytes,
-          strictExternal:
-              (raw['provenance'] as Map<String, dynamic>)['origin'] ==
-              'external',
+          strictExternal: {
+            'external',
+            'localOsTts',
+          }.contains((raw['provenance'] as Map<String, dynamic>)['origin']),
         )?.durationMs;
         if (duration == null) {
           issues.add('media_unverified');
@@ -944,6 +1026,7 @@ final class FileLearningStore
               as Map<String, dynamic>?;
       if (candidate != null &&
           (candidate['inputVersion'] ?? 1) == 2 &&
+          (raw?['provenance'] as Map?)?['origin'] != 'localOsTts' &&
           !this._textOnlyConfirmationProven(candidate, v, _data)) {
         review = this._mediaReviewRecord(
           candidate,
@@ -980,6 +1063,7 @@ final class FileLearningStore
     LearningMediaInput? media,
     bool allowExternal = false,
     bool allowExternalMedia = false,
+    bool allowLocalMedia = false,
     DateTime? createdAtUtc,
   }) {
     final provenance = _provenance(
@@ -1001,6 +1085,7 @@ final class FileLearningStore
         'provenance': _provenance(
           media.provenance,
           allowExternal: allowExternalMedia,
+          allowLocal: allowLocalMedia,
         ),
         'timings': media.timings
             .map(

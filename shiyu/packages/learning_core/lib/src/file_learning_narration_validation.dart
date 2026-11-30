@@ -1,7 +1,7 @@
 part of 'file_learning_store.dart';
 
 extension _FileLearningNarrationValidation on FileLearningStore {
-  void _validateNarrationJournal(Map<String, dynamic> p) {
+  void _validateNarrationJournal(Map<String, dynamic> p, {int schema = 5}) {
     void bad() => throw const FormatException('invalid_narration_manifest');
     try {
       final scope = NarrationScope(
@@ -69,7 +69,11 @@ extension _FileLearningNarrationValidation on FileLearningStore {
       for (final entry in ops.entries) {
         final op = entry.value;
         if (op is! Map<String, dynamic> ||
-            !keys(op, requiredOp, {'reasonCode', 'snapshotRef'}) ||
+            !keys(op, requiredOp, {
+              'reasonCode',
+              'snapshotRef',
+              if (schema >= 5) ...{'runAdmission', 'terminalEvidence'},
+            }) ||
             !id(entry.key) ||
             op['id'] != entry.key ||
             !id(op['candidateId']) ||
@@ -101,6 +105,7 @@ extension _FileLearningNarrationValidation on FileLearningStore {
               'cancelRequested',
               'cancelled',
               'failed',
+              if (schema >= 5) ...{'running', 'resultPrepared', 'attached'},
             }.contains(op['state']) ||
             utf8.encode(jsonEncode(op)).length > 8192)
           bad();
@@ -222,7 +227,10 @@ extension _FileLearningNarrationValidation on FileLearningStore {
           bad();
         if (op['activeConsent'] == true) {
           final local = candidate['narrationChoice'];
-          if (op['state'] != 'queued' ||
+          if (!{
+                'queued',
+                if (schema >= 5) ...{'running', 'resultPrepared', 'attached'},
+              }.contains(op['state']) ||
               op['snapshotReady'] != true ||
               consent['epoch'] != op['consentEpoch'] ||
               candidate['state'] != 'pendingReview' ||
@@ -237,13 +245,17 @@ extension _FileLearningNarrationValidation on FileLearningStore {
                   ) !=
                   op['englishSha256'])
             bad();
-        } else if (op['state'] == 'queued')
+        } else if ({
+          'queued',
+          if (schema >= 5) ...{'running', 'resultPrepared', 'attached'},
+        }.contains(op['state']))
           bad();
         if ({
           'preparing',
           'queued',
           'unknown',
           'cancelRequested',
+          if (schema >= 5) ...{'running', 'resultPrepared', 'attached'},
         }.contains(op['state']))
           open++;
       }

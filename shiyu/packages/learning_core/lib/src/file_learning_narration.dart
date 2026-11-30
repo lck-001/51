@@ -22,6 +22,9 @@ extension _FileLearningNarration on FileLearningStore {
   }
 
   NarrationOperationView _narrationView(Map<String, dynamic> op) {
+    final result =
+        (_data['narrationResultReceipts'] as Map?)?[op['id']] as Map?;
+    final terminal = op['terminalEvidence'] as Map?;
     final candidate =
         (_data['candidates'] as Map<String, dynamic>)[op['candidateId']];
     final consent =
@@ -31,7 +34,12 @@ extension _FileLearningNarration on FileLearningStore {
         !_closed &&
         _hold == null &&
         !_narrationFences.contains(op['id']) &&
-        op['state'] == 'queued' &&
+        {
+          'queued',
+          'running',
+          'resultPrepared',
+          'attached',
+        }.contains(op['state']) &&
         op['snapshotReady'] == true &&
         op['activeConsent'] == true &&
         consent is Map &&
@@ -58,11 +66,35 @@ extension _FileLearningNarration on FileLearningStore {
         requestId: op['requestId'] as String,
         payloadDigest: op['payloadDigest'] as String,
         accepted: true,
+        resultDigest:
+            ((_data['narrationResultReceipts'] as Map?)?[op['id']]
+                    as Map?)?['resultDigest']
+                as String?,
       ),
       snapshotSha256: op['snapshotSha256'] as String,
       inputRevision: op['inputRevision'] as int,
       englishEpoch: op['englishEpoch'] as int,
       reasonCode: op['reasonCode'] as String?,
+      resultReceipt: result == null
+          ? null
+          : NarrationReceipt(
+              requestId: op['requestId'] as String,
+              payloadDigest: result['resultDigest'] as String,
+              resultDigest: result['resultDigest'] as String,
+              accepted: result['status'] == 'attached',
+            ),
+      workerTerminal:
+          terminal != null &&
+              terminal['runId'] == (op['runAdmission'] as Map?)?['runId'] &&
+              [
+                'processExited',
+                'stdoutEof',
+                'stderrEof',
+                'outputClosed',
+                'writersSettled',
+              ].every((key) => terminal[key] == true)
+          ? true
+          : null,
     );
   }
 
@@ -140,6 +172,9 @@ extension _FileLearningNarration on FileLearningStore {
   void _retireNarration() {
     if (_narrationRetired) return;
     _narrationRetired = true;
+    for (final stop in _narrationStops.values) {
+      if (!stop.isCompleted) stop.complete();
+    }
     _narrationFences.addAll(_narrationOperations.keys);
     if (_narrationOperations.isEmpty || _hold != null || _closed) return;
     final done = _admitNarration();
@@ -149,7 +184,14 @@ extension _FileLearningNarration on FileLearningStore {
       for (final raw
           in (next['narrationOperations'] as Map<String, dynamic>).values) {
         final op = raw as Map<String, dynamic>;
-        if (op['state'] != 'preparing' && op['state'] != 'queued') continue;
+        if (!{
+          'preparing',
+          'queued',
+          'running',
+          'resultPrepared',
+          'attached',
+        }.contains(op['state']))
+          continue;
         _invalidateNarrationRecord(next, op, 'stale', 'owner_retired');
         changed = true;
       }
@@ -189,7 +231,13 @@ extension _FileLearningNarration on FileLearningStore {
         in (next['narrationOperations'] as Map<String, dynamic>).values) {
       final op = raw as Map<String, dynamic>;
       if (op['candidateId'] != candidateId ||
-          !{'preparing', 'queued'}.contains(op['state']))
+          !{
+            'preparing',
+            'queued',
+            'running',
+            'resultPrepared',
+            'attached',
+          }.contains(op['state']))
         continue;
       if (rejected || englishChanged || op['activeConsent'] != true) {
         _invalidateNarrationRecord(
@@ -289,6 +337,9 @@ extension _FileLearningNarration on FileLearningStore {
                         'queued',
                         'cancelRequested',
                         'unknown',
+                        'running',
+                        'resultPrepared',
+                        'attached',
                       }.contains((raw as Map)['state']),
                     )
                     .length >=
@@ -343,7 +394,13 @@ extension _FileLearningNarration on FileLearningStore {
             in (next['narrationOperations'] as Map<String, dynamic>).values) {
           final previous = raw as Map<String, dynamic>;
           if (previous['candidateId'] == request.candidateId &&
-              {'preparing', 'queued'}.contains(previous['state'])) {
+              {
+                'preparing',
+                'queued',
+                'running',
+                'resultPrepared',
+                'attached',
+              }.contains(previous['state'])) {
             _invalidateNarrationRecord(
               next,
               previous,
@@ -385,6 +442,7 @@ extension _FileLearningNarration on FileLearningStore {
           'firstOperationId': previousChoice?['firstOperationId'] ?? id,
           'lastOperationId': id,
         };
+        c['mediaSelection'] = {'mode': 'localOsTts', 'operationId': id};
         persistenceAttempted = true;
         await _commit(next);
         return _narrationView(_narrationRecord(id));
@@ -634,6 +692,9 @@ extension _FileLearningNarration on FileLearningStore {
     required int schema,
   }) {
     void bad() => throw const FormatException('invalid_narration_manifest');
+    if (schema < 5 &&
+        _FileLearningNarrationResults._resultMaps.any(p.containsKey))
+      bad();
     if (schema < 4) {
       if (p.containsKey('scopeId') || _narrationMaps.any(p.containsKey)) bad();
       return;
@@ -645,6 +706,14 @@ extension _FileLearningNarration on FileLearningStore {
       if (p[name] is! Map<String, dynamic> || (p[name] as Map).length > 64)
         bad();
     }
+    final resultMaps = _FileLearningNarrationResults._resultMaps;
+    if (schema < 5 && resultMaps.any(p.containsKey)) bad();
+    if (schema >= 5) {
+      for (final name in resultMaps) {
+        if (p[name] is! Map<String, dynamic> || (p[name] as Map).length > 64)
+          bad();
+      }
+    }
     if (p.keys.any(
       (key) => !{
         'ownerId',
@@ -655,10 +724,12 @@ extension _FileLearningNarration on FileLearningStore {
         'candidateDeliveries',
         'scopeId',
         ..._narrationMaps,
+        if (schema >= 5) ...resultMaps,
       }.contains(key),
     ))
       bad();
-    this._validateNarrationJournal(p);
+    this._validateNarrationJournal(p, schema: schema);
+    if (schema >= 5) this._validateNarrationResults(p);
   }
 
   bool _snapshotSequenceCompatible(
@@ -721,8 +792,9 @@ extension _FileLearningNarration on FileLearningStore {
       _file('learning.bak'),
       upgraded,
       temp: _file('learning.bak.next'),
+      schema: 4,
     );
-    await _replace(_file('learning.json'), upgraded);
+    await _replace(_file('learning.json'), upgraded, schema: 4);
     await _writeMarker4();
     _data = upgraded;
   }

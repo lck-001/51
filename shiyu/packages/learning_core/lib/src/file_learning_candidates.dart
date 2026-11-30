@@ -287,6 +287,9 @@ extension _FileLearningCandidates on FileLearningStore {
       ..remove('englishEpoch')
       ..remove('narrationChoice')
       ..remove('narrationTextOnlyConfirmationRef');
+    business.remove('mediaSelection');
+    business.remove('narrationBinding');
+    business.remove('narrationReadyConfirmationRef');
     return utf8.encode(jsonEncode(business)).length;
   }
 
@@ -428,6 +431,7 @@ extension _FileLearningCandidates on FileLearningStore {
       'updatedAt': submissionRecord['receivedAt'],
       'userEdited': false,
       if (mediaRecord != null) 'inputVersion': 2,
+      if (mediaRecord != null) 'mediaSelection': {'mode': 'externalB2'},
       if (mediaRecord != null) 'originalMedia': mediaRecord,
     };
     _candidateQuota(record);
@@ -512,6 +516,13 @@ extension _FileLearningCandidates on FileLearningStore {
     _candidateRevision(old, expected);
     final explicitTextOnly =
         textOnlyRequestId != null && textOnlyPayloadDigest != null;
+    if (old['state'] == 'confirmed' &&
+        old.containsKey('narrationReadyConfirmationRef')) {
+      final version = _record(old['confirmedLearningVersionId'] as String);
+      if (!this._readyConfirmationProven(old, version, _data))
+        _fail(LearningErrorCode.corruptStore);
+      return _view(version);
+    }
     if (old['state'] == 'confirmed' &&
         old.containsKey('narrationTextOnlyConfirmationRef')) {
       final version = _record(old['confirmedLearningVersionId'] as String);
@@ -607,6 +618,7 @@ extension _FileLearningCandidates on FileLearningStore {
     record['confirmedAt'] = time.toIso8601String();
     record['updatedAt'] = time.toIso8601String();
     if (explicitTextOnly) {
+      record['mediaSelection'] = {'mode': 'textOnly'};
       record['narrationTextOnlyConfirmationRef'] = this._narrationRequestKey(
         textOnlyRequestId,
       );
@@ -639,6 +651,9 @@ extension _FileLearningCandidates on FileLearningStore {
               'preparing',
               'queued',
               'cancelRequested',
+              'running',
+              'resultPrepared',
+              'attached',
             }.contains(operation['state'])) {
           this._invalidateNarrationRecord(
             next,
@@ -678,7 +693,7 @@ extension _FileLearningCandidates on FileLearningStore {
     return _candidateView(record);
   }
 
-  void _validateCandidates(Map<String, dynamic> p, {int schema = 4}) {
+  void _validateCandidates(Map<String, dynamic> p, {int schema = 5}) {
     void bad() => throw const FormatException('invalid_candidate_manifest');
     try {
       if (p['candidates'] is! Map<String, dynamic> ||
@@ -712,6 +727,9 @@ extension _FileLearningCandidates on FileLearningStore {
             'englishEpoch',
             'narrationChoice',
             'narrationTextOnlyConfirmationRef',
+            'mediaSelection',
+            'narrationBinding',
+            'narrationReadyConfirmationRef',
             'state',
             'originalSentences',
             'sentences',
@@ -730,6 +748,13 @@ extension _FileLearningCandidates on FileLearningStore {
           bad();
         if (schema >= 4 &&
             (c['englishEpoch'] is! int || (c['englishEpoch'] as int) < 0))
+          bad();
+        if (schema < 5 &&
+            [
+              'mediaSelection',
+              'narrationBinding',
+              'narrationReadyConfirmationRef',
+            ].any(c.containsKey))
           bad();
         if (schema < 4 &&
             (c.containsKey('englishEpoch') ||

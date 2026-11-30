@@ -40,10 +40,9 @@ Future<void> main() async {
         '${lab.learningRoot.path}/${sha256.convert(utf8.encode('learning-owner:${lab.materials.trustedOwnerId}'))}',
       );
       File file(String name) => File('${partition.path}/$name');
-      final p =
-          (jsonDecode(await file('learning.json').readAsString())
-                  as Map)['payload']
-              as Map<String, dynamic>;
+      final original =
+          jsonDecode(await file('learning.json').readAsString()) as Map;
+      final p = original['payload'] as Map<String, dynamic>;
       final c = (p['candidates'] as Map)[lab.candidateId] as Map;
       final acks = p['narrationTextOnlyConfirmations'] as Map;
       final ack = acks[c['narrationTextOnlyConfirmationRef']] as Map;
@@ -61,7 +60,7 @@ Future<void> main() async {
       }
       // Both peers carry identical, valid-checksum malformed content. This
       // isolates journal validation from sequence/conflicting-peer checks.
-      final bytes = envelope(4, p);
+      final bytes = envelope(original['schema'] as int, p);
       await file('learning.json').writeAsBytes(bytes, flush: true);
       await file('learning.bak').writeAsBytes(bytes, flush: true);
       final marker = await file('store.marker').readAsBytes();

@@ -80,6 +80,7 @@ final class ClientPrivateStorage {
     ClientStartupAttempt? startupAttempt,
     NarrationResourceGate narrationResourceGate =
         const UnavailableNarrationResourceGate(),
+    NarrationWorker? narrationWorker,
   }) async {
     // Reject a misrouted dependency before acquiring a lock or creating Stores.
     if (androidImportCache != null &&
@@ -140,6 +141,7 @@ final class ClientPrivateStorage {
           root: child('learning'),
           materials: materials,
           narrationResourceGate: narrationResourceGate,
+          narrationWorker: narrationWorker,
         ),
       );
       attempt.retain(ClientStartupRef.learning, learning);
