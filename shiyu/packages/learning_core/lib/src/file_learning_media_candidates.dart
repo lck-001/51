@@ -230,8 +230,18 @@ extension _FileLearningMediaCandidates on FileLearningStore {
 
   void _validateMediaConfirmation(
     Map<String, dynamic> c,
-    Map<String, dynamic> v,
+    Map<String, dynamic> v, {
+    Map<String, dynamic>? authority,
+  }
   ) {
+    if (c.containsKey('narrationTextOnlyConfirmationRef')) {
+      final snapshot = authority ?? _data;
+      if (!snapshot.containsKey('scopeId') ||
+          !this._textOnlyConfirmationProven(c, v, snapshot)) {
+        _fail(LearningErrorCode.invalidInput);
+      }
+      return; // Explicit schema4 owner proof only; originalMedia remains intact.
+    }
     final version = c['inputVersion'] ?? 1;
     if (version == 1 || c.containsKey('mediaInvalidation')) {
       if (v['media'] != null) _fail(LearningErrorCode.invalidInput);

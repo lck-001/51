@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "syntheticOnly": true,
+  "resourceExecution": false,
+  "networkUnknownIsNotOfflineCertification": true,
+  "externalWireCannotAuthorizePublicScope": true,
+  "vectors": [
+    {
+      "label": "processing-choice-unknown-public",
+      "kind": "processingChoice",
+      "payload": [
+        "shiyu.narration.processing-choice.v1",
+        "prepare-narration-only",
+        "local-os-file-only",
+        "english-snapshot-only",
+        "private-owner-only",
+        "engine-network-unknown-public-sample-only",
+        "no-new-charge",
+        "original-synthetic-private-test",
+        "TEST-rights-evidence-1",
+        "disclosure-v1"
+      ],
+      "utf8Text": "[\"shiyu.narration.processing-choice.v1\",\"prepare-narration-only\",\"local-os-file-only\",\"english-snapshot-only\",\"private-owner-only\",\"engine-network-unknown-public-sample-only\",\"no-new-charge\",\"original-synthetic-private-test\",\"TEST-rights-evidence-1\",\"disclosure-v1\"]",
+      "byteHex": "5b2273686979752e6e6172726174696f6e2e70726f63657373696e672d63686f6963652e7631222c22707265706172652d6e6172726174696f6e2d6f6e6c79222c226c6f63616c2d6f732d66696c652d6f6e6c79222c22656e676c6973682d736e617073686f742d6f6e6c79222c22707269766174652d6f776e65722d6f6e6c79222c22656e67696e652d6e6574776f726b2d756e6b6e6f776e2d7075626c69632d73616d706c652d6f6e6c79222c226e6f2d6e65772d636861726765222c226f726967696e616c2d73796e7468657469632d707269766174652d74657374222c22544553542d7269676874732d65766964656e63652d31222c22646973636c6f737572652d7631225d",
+      "sha256": "21f9ee832219cf6b57f9ae3da6d9708cccb035cf48270847560ac16d76905070"
+    },
+    {
+      "label": "prepare-unknown-public",
+      "kind": "prepare",
+      "payload": [
+        "shiyu.narration.prepare-payload.v1",
+        "scope-test",
+        "owner-test",
+        "material-1",
+        "source-1",
+        "a28e60f9932712eac094bd6069a61f96986e4a989716fa5e1369dac267cea612",
+        "candidate-1",
+        3,
+        1,
+        "42a0e0da92a34af5e6abab6ff43fa87cf0577cb5854e040f6aa2af84360beb80",
+        "1f6aaad340e4c80fe05d8f7de08e962a1716b98c7d3c804a99561c8f42c076d1",
+        "89e187401e6bc13e17c2acdb5009f9ada36f3f2b831c2a1ec9ffa7803eed1566",
+        [
+          "shiyu.narration.processing-choice.v1",
+          "prepare-narration-only",
+          "local-os-file-only",
+          "english-snapshot-only",
+          "private-owner-only",
+          "engine-network-unknown-public-sample-only",
+          "no-new-charge",
+          "original-synthetic-private-test",
+          "TEST-rights-evidence-1",
+          "disclosure-v1"
+        ]
+      ],
+      "utf8Text": "[\"shiyu.narration.prepare-payload.v1\",\"scope-test\",\"owner-test\",\"material-1\",\"source-1\",\"a28e60f9932712eac094bd6069a61f96986e4a989716fa5e1369dac267cea612\",\"candidate-1\",3,1,\"42a0e0da92a34af5e6abab6ff43fa87cf0577cb5854e040f6aa2af84360beb80\",\"1f6aaad340e4c80fe05d8f7de08e962a1716b98c7d3c804a99561c8f42c076d1\",\"89e187401e6bc13e17c2acdb5009f9ada36f3f2b831c2a1ec9ffa7803eed1566\",[\"shiyu.narration.processing-choice.v1\",\"prepare-narration-only\",\"local-os-file-only\",\"english-snapshot-only\",\"private-owner-only\",\"engine-network-unknown-public-sample-only\",\"no-new-charge\",\"original-synthetic-private-test\",\"TEST-rights-evidence-1\",\"disclosure-v1\"]]",
+      "byteHex": "5b2273686979752e6e6172726174696f6e2e707265706172652d7061796c6f61642e7631222c2273636f70652d74657374222c226f776e65722d74657374222c226d6174657269616c2d31222c22736f757263652d31222c2261323865363066393933323731326561633039346264363036396136316639363938366534613938393731366661356531333639646163323637636561363132222c2263616e6469646174652d31222c332c312c2234326130653064613932613334616635653661626162366666343366613837636630353737636235383534653034306636616132616638343336306265623830222c2231663661616164333430653463383066653035643866376465303865393632613137313662393863376433633830346139393536316338663432633037366431222c2238396531383734303165366263313365313763326163646235303039663961646133366633663262383331633261316563396666613738303365656431353636222c5b2273686979752e6e6172726174696f6e2e70726f63657373696e672d63686f6963652e7631222c22707265706172652d6e6172726174696f6e2d6f6e6c79222c226c6f63616c2d6f732d66696c652d6f6e6c79222c22656e676c6973682d736e617073686f742d6f6e6c79222c22707269766174652d6f776e65722d6f6e6c79222c22656e67696e652d6e6574776f726b2d756e6b6e6f776e2d7075626c69632d73616d706c652d6f6e6c79222c226e6f2d6e65772d636861726765222c226f726967696e616c2d73796e7468657469632d707269766174652d74657374222c22544553542d7269676874732d65766964656e63652d31222c22646973636c6f737572652d7631225d5d",
+      "sha256": "f89c8b2d63d0c2de6d5c7937ebb3e110faa8a1035089fc67ca06a74e7da3f346"
+    },
+    {
+      "label": "text-only-confirmation",
+      "kind": "textOnlyConfirmation",
+      "payload": [
+        "shiyu.narration.confirm-text-only.v1",
+        "scope-test",
+        "owner-test",
+        "candidate-1",
+        4,
+        "textOnly"
+      ],
+      "utf8Text": "[\"shiyu.narration.confirm-text-only.v1\",\"scope-test\",\"owner-test\",\"candidate-1\",4,\"textOnly\"]",
+      "byteHex": "5b2273686979752e6e6172726174696f6e2e636f6e6669726d2d746578742d6f6e6c792e7631222c2273636f70652d74657374222c226f776e65722d74657374222c2263616e6469646174652d31222c342c22746578744f6e6c79225d",
+      "sha256": "9c6f6d6b5c977d50d02a1ca1700ff2eb53319ff50361cfc45b2bf39b9f6c7643"
+    }
+  ]
+}

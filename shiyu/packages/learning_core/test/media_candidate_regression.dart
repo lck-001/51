@@ -44,6 +44,34 @@ Future<void> writeSnapshot(File f, Map<String, dynamic> p, int schema) async =>
       }),
       flush: true,
     );
+
+// Reconstruct the historical schema2 layout instead of relabelling schema4.
+// Keep every business field and its original declaration/hash unchanged.
+Map<String, dynamic> legacySchema2(Map<String, dynamic> current) {
+  final old = jsonDecode(jsonEncode(current)) as Map<String, dynamic>;
+  for (final key in [
+    'scopeId',
+    'narrationOperations',
+    'narrationRequests',
+    'narrationConsents',
+    'narrationSnapshotIntents',
+    'narrationTextOnlyConfirmations',
+  ]) {
+    old.remove(key);
+  }
+  for (final raw in (old['candidates'] as Map).values) {
+    final record = raw as Map;
+    expectThat(!record.containsKey('inputVersion'), 'B1 fixture only');
+    record.remove('englishEpoch');
+    expectThat(
+      !record.containsKey('narrationChoice') &&
+          !record.containsKey('narrationTextOnlyConfirmationRef'),
+      'historical fixture must not discard a real narration choice',
+    );
+  }
+  return old;
+}
+
 Future<void> denied(
   FutureOr<dynamic> Function() fn,
   LearningErrorCode code,
@@ -648,14 +676,16 @@ Future<void> main(List<String> args) async {
       // The lost latest edition is not recreated from candidate/blob inference.
       expectThat(
         !(await payload(
-          h,
-        ))['versions'].containsKey(v.binding.learningVersionId),
+              h,
+              'learning.bak',
+            ))['versions'].containsKey(v.binding.learningVersionId) &&
+            await lf(h, 'learning.json').readAsString() == 'broken',
         'lost authority not invented',
       );
     }),
   );
   await c.run(
-    'actual old schema1 writer fixture migrates to3 preserving manual PCM checkpoint and archive bytes',
+    'actual old schema1 writer fixture migrates to4 preserving manual PCM checkpoint and archive bytes',
     () async => inSandbox((root) async {
       final fixture = await b1.legacyFixture(root);
       final h = b1.Harness(root, ownerId: fixture['ownerId'] as String);
@@ -674,11 +704,12 @@ Future<void> main(List<String> args) async {
         expectThat(
           (jsonDecode(await lf(h, 'learning.json').readAsString())
                       as Map)['schema'] ==
-                  3 &&
+                  4 &&
               (jsonDecode(await lf(h, 'learning.bak').readAsString())
                       as Map)['schema'] ==
-                  3,
-          'both3',
+                  4 &&
+              await lf(h, 'store.marker').readAsString() == 'learning_core:4',
+          'both4 and completed marker',
         );
         final files = fixture['files'] as Map;
         final k = files.keys.singleWhere(
@@ -706,15 +737,20 @@ Future<void> main(List<String> args) async {
         input: b1.input(source),
       );
       await h.close();
-      final p = await payload(h);
+      final p = legacySchema2(await payload(h));
       final record = jsonEncode(p['candidates'][r.candidateId]);
       await writeSnapshot(lf(h, 'learning.json'), p, 2);
       await writeSnapshot(lf(h, 'learning.bak'), p, 2);
       await lf(h, 'store.marker').writeAsString('learning_core:2');
       await h.open();
       expectThat(
-        jsonEncode((await payload(h))['candidates'][r.candidateId]) == record,
-        'no layout/hash expansion',
+        jsonEncode(
+                  legacySchema2(await payload(h))['candidates'][r.candidateId],
+                ) ==
+                record &&
+            (await payload(h))['candidates'][r.candidateId]['englishEpoch'] ==
+                0,
+        'business layout/hash unchanged; only internal epoch added',
       );
       expectThat(
         (await h.learning.readCandidate(r.candidateId)).mediaReview == null,
@@ -851,7 +887,7 @@ Future<void> main(List<String> args) async {
         input: b1.input(source),
       );
       await h.close();
-      final p = await payload(h);
+      final p = legacySchema2(await payload(h));
       final record = p['candidates'][r.candidateId] as Map<String, dynamic>;
       final original = record['materialTitle'] as String;
       final amount =
@@ -868,7 +904,8 @@ Future<void> main(List<String> args) async {
       await writeSnapshot(lf(h, 'learning.bak'), p, 2);
       await lf(h, 'store.marker').writeAsString('learning_core:2');
       await h.open();
-      final after = (await payload(h))['candidates'][r.candidateId] as Map;
+      final after =
+          legacySchema2(await payload(h))['candidates'][r.candidateId] as Map;
       expectThat(
         after.length == record.length &&
             !after.containsKey('inputVersion') &&
@@ -877,6 +914,9 @@ Future<void> main(List<String> args) async {
         'no growth, no budget exception, no eviction',
       );
     }),
+    // The actual 32 MiB historical candidate is archived and read back through
+    // both schema peers. Keep the exact-size assertions; allow the real IO time.
+    timeout: const Duration(seconds: 120),
   );
   await c.run(
     'Material recovery hold blocks both matched and invalidated confirm before Learning persistence',
@@ -921,18 +961,60 @@ Future<void> main(List<String> args) async {
   );
   for (final point in ['learning.bak', 'learning.json', 'store.marker']) {
     await c.run(
-      'actual VM migration crash at $point preserves trusted original and resumes schema3',
+      'actual VM migration crash at $point preserves authority and fences incomplete schema4',
       () async => inSandbox((root) async {
         final fixture = await b1.legacyFixture(root);
         final h = b1.Harness(root, ownerId: fixture['ownerId'] as String);
         await crash(h, 'migrate', point);
+        final atCrash = <String, String>{};
+        for (final name in ['learning.json', 'learning.bak', 'store.marker']) {
+          atCrash[name] = base64Encode(await lf(h, name).readAsBytes());
+        }
         await h.open();
         try {
+          final complete = point == 'store.marker';
           expectThat(
-            (await h.learning.listCandidates()).isEmpty &&
-                (await h.learning.listVersions()).length == 2,
-            'no invented records after migration',
+            (await h.learning.listVersions()).length == 2,
+            'historical versions remain readable without invented records',
           );
+          if (complete) {
+            expectThat(
+              (await h.learning.listCandidates()).isEmpty &&
+                  !h.learning.recoveryReport.issues.any(
+                    (issue) => issue.startsWith('recovery_hold:'),
+                  ) &&
+                  await lf(h, 'store.marker').readAsString() ==
+                      'learning_core:4',
+              'completed schema4 marker has no hold or invented candidates',
+            );
+          } else {
+            await assertHold(h, 'a' * 32);
+          }
+          final files = fixture['files'] as Map;
+          final primary = files.keys.singleWhere(
+            (key) =>
+                key.toString().startsWith('learning/') &&
+                key.toString().endsWith('/learning.json'),
+          );
+          expectThat(
+            base64Encode(
+                  await lf(h, 'learning.schema1.snapshot').readAsBytes(),
+                ) ==
+                files[primary],
+            'exact legacy source archive survives VM crash',
+          );
+          for (var reopen = 0; reopen < 2; reopen++) {
+            for (final entry in atCrash.entries) {
+              expectThat(
+                base64Encode(await lf(h, entry.key).readAsBytes()) ==
+                    entry.value,
+                'never repair or overwrite crash authority ${entry.key}',
+              );
+            }
+            await h.close();
+            await h.open();
+            if (!complete) await assertHold(h, 'a' * 32);
+          }
         } finally {
           await h.close();
         }

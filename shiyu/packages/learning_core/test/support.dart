@@ -30,9 +30,13 @@ Future<void> inSandbox(Future<void> Function(Directory sandbox) body) async {
 
 class Cases {
   var passed = 0, failed = 0;
-  Future<void> run(String name, Future<void> Function() body) async {
+  Future<void> run(
+    String name,
+    Future<void> Function() body, {
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
     try {
-      await body().timeout(const Duration(seconds: 20));
+      await body().timeout(timeout);
       passed++;
       stdout.writeln('PASS $name');
     } catch (error) {

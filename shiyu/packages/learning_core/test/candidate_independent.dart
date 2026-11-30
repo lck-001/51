@@ -258,12 +258,12 @@ Future<void> main(List<String> args) async {
       final original = base64Decode(files[originalKey] as String);
       final partition = File('${root.path}/$originalKey').parent;
       expectThat((jsonDecode(await File('${partition.path}/learning.json').readAsString())
-          as Map<String, dynamic>)['schema'] == 3, 'primary must use schema3');
+          as Map<String, dynamic>)['schema'] == 4, 'primary must use schema4');
       expectThat((jsonDecode(await File('${partition.path}/learning.bak').readAsString())
-          as Map<String, dynamic>)['schema'] == 3, 'backup must also fence legacy writers');
-      expectThat(await File('${partition.path}/store.marker').readAsString() == 'learning_core:3' &&
+          as Map<String, dynamic>)['schema'] == 4, 'backup must also fence legacy writers');
+      expectThat(await File('${partition.path}/store.marker').readAsString() == 'learning_core:4' &&
           !h.learning.recoveryReport.issues.any((i) => i.startsWith('recovery_hold:')),
-          'schema3 migration completes marker without hold');
+          'schema4 migration completes marker without hold');
       final archived = await File('${partition.path}/learning.schema1.snapshot').readAsBytes();
       expectThat(base64Encode(archived) == base64Encode(original), 'actual valid v1 bytes must be preserved');
       await h.close(); await h.open();
@@ -289,7 +289,7 @@ Future<void> main(List<String> args) async {
     expectThat((await h.candidates.listCandidates()).isEmpty &&
         (await h.learning.listVersions()).isEmpty, 'invalid input must not create content');
   }));
-  await cases.run('actual backup3 plus primary1 and original archive resumes without loss',
+  await cases.run('actual backup4 plus primary1 and original archive is held without rewriting evidence',
       () => inSandbox((root) async {
     final migratedRoot = Directory('${root.path}/migrated');
     final interruptedRoot = Directory('${root.path}/interrupted');
@@ -301,32 +301,48 @@ Future<void> main(List<String> args) async {
     final primary = files.keys.singleWhere((path) => path.startsWith('learning/') &&
         path.endsWith('/learning.json'));
     final backup = '${primary.substring(0, primary.length - 'learning.json'.length)}learning.bak';
-    // Simulate backup3 with an actual current snapshot and its actual
-    // schema1 archive, persisted before backup3. Keep primary1 and marker1.
+    // Simulate backup4 with an actual current snapshot and its actual
+    // schema1 archive, persisted before backup4. Keep primary1 and marker1.
     // No schema/checksum/body is synthesized or repaired.
     await File('${interruptedRoot.path}/$backup').writeAsBytes(
         await File('${migratedRoot.path}/$primary').readAsBytes(), flush: true);
     final archivePath = '${primary.substring(0, primary.length - 'learning.json'.length)}learning.schema1.snapshot';
     await File('${interruptedRoot.path}/$archivePath').writeAsBytes(
         await File('${migratedRoot.path}/$archivePath').readAsBytes(), flush: true);
+    final protectedFiles=[primary,backup,archivePath,
+      '${File(primary).parent.path}/store.marker'];
+    final before=<String,String>{for(final path in protectedFiles)
+      path:base64Encode(await File('${interruptedRoot.path}/$path').readAsBytes())};
     final resumed = Harness(interruptedRoot, ownerId: fixture['ownerId'] as String);
     await resumed.open();
     try {
       final partition = File('${interruptedRoot.path}/$primary').parent;
-      expectThat((jsonDecode(await File('${partition.path}/learning.json').readAsString()) as Map)['schema'] == 3 &&
-          (jsonDecode(await File('${partition.path}/learning.bak').readAsString()) as Map)['schema'] == 3 &&
-          await File('${partition.path}/store.marker').readAsString() == 'learning_core:3' &&
-          !resumed.learning.recoveryReport.issues.any((i) => i.startsWith('recovery_hold:')),
-          'actual backup3 completes both snapshots and marker without hold');
-      expectThat((await resumed.learning.listVersions()).length == 2 &&
-          (await resumed.candidates.listCandidates()).isEmpty,
-          'interrupted migration must not duplicate or invent records');
+      expectThat((jsonDecode(await File('${partition.path}/learning.json').readAsString()) as Map)['schema'] == 1 &&
+          (jsonDecode(await File('${partition.path}/learning.bak').readAsString()) as Map)['schema'] == 4 &&
+          await File('${partition.path}/store.marker').readAsString() == 'learning_core:1' &&
+          resumed.learning.recoveryReport.issues.contains('recovery_hold:migration_uncertain'),
+          'mixed old/new authority is a persistent hold rather than automatic repair');
+      expectThat((await resumed.learning.listVersions()).length == 2,
+          'held recovery must not duplicate or invent records');
+      await denied(LearningErrorCode.recoveryHold,resumed.candidates.listCandidates);
+      var scopeDenied=false;
+      try{resumed.learning.narrationScopeId;}on LearningStoreException catch(error){scopeDenied=error.code==LearningErrorCode.recoveryHold;}
+      expectThat(scopeDenied,'held legacy fallback must not mint a narration scope');
+      await denied(LearningErrorCode.recoveryHold,()=>resumed.learning.createVersion(
+        materialVersionId:fixture['materialVersionId'] as String,sentences:sentences,
+        textProvenance:const ContentProvenance(origin:ContentOrigin.manual,reference:'fixture:mixed-held')));
       final progress = await resumed.learning.restoreProgress(fixture['syntheticVersionId'] as String);
       expectThat(progress?.position.inMilliseconds == fixture['checkpointMs'],
           'interrupted migration must retain the original exact checkpoint');
-    } finally { await resumed.close(); }
+    } finally {
+      await resumed.close();
+      for(final entry in before.entries){
+        expectThat(base64Encode(await File('${interruptedRoot.path}/${entry.key}').readAsBytes())==entry.value,
+          'mixed-schema hold must preserve primary backup archive and marker bytes');
+      }
+    }
   }));
-  await cases.run('completed schema3 fence holds old-writer bytes without rewriting authority',
+  await cases.run('completed schema4 fence holds old-writer bytes without rewriting authority',
       () => inSandbox((root) async {
     final fixture = await legacyFixture(root);
     final h = Harness(root, ownerId: fixture['ownerId'] as String);
@@ -342,7 +358,7 @@ Future<void> main(List<String> args) async {
     final backupBefore = await File('${root.path}/$backup').readAsBytes();
     final legacyPrimary = base64Decode(files[primary] as String);
     // Fault fixture only: an unsupported legacy writer overwrote the primary.
-    // This is not an attempt to make old clients support schema3.
+    // This is not an attempt to make old clients support schema4.
     await File('${root.path}/$primary').writeAsBytes(legacyPrimary, flush: true);
     for (var reopen = 0; reopen < 2; reopen++) {
       await h.open();

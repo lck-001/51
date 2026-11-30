@@ -78,6 +78,8 @@ final class ClientPrivateStorage {
     MaterialNativeIdleProbe? nativeIdleProbe,
     AndroidMaterialImportCache? androidImportCache,
     ClientStartupAttempt? startupAttempt,
+    NarrationResourceGate narrationResourceGate =
+        const UnavailableNarrationResourceGate(),
   }) async {
     // Reject a misrouted dependency before acquiring a lock or creating Stores.
     if (androidImportCache != null &&
@@ -134,7 +136,11 @@ final class ClientPrivateStorage {
       attempt.retain(ClientStartupRef.materials, materials);
       learning = await attempt.observe<FileLearningStore>(
         ClientStartupOperation.learningOpen,
-        FileLearningStore.open(root: child('learning'), materials: materials),
+        FileLearningStore.open(
+          root: child('learning'),
+          materials: materials,
+          narrationResourceGate: narrationResourceGate,
+        ),
       );
       attempt.retain(ClientStartupRef.learning, learning);
       if (Platform.isWindows) {
@@ -281,6 +287,7 @@ final class ClientPrivateStorage {
       playableCache.retire,
       materialImports.retire,
       agentBridge.retire,
+      learning.retireNarrationAdmission,
     ]) {
       final future = Future<void>.sync(action);
       future.ignore();
@@ -304,6 +311,7 @@ final class ClientPrivateStorage {
         ..._retirements.map((f) => settle(() => f)),
         settle(materialImports.close),
         settle(playableCache.drain),
+        settle(learning.drainNarrationOperations),
         settle(() async {
           await settle(
             agentBridge.close,

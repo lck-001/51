@@ -86,8 +86,12 @@ B2 media candidates use the separate capability below; the B1 input remains
 text-only. There is no fake narration, timing, score or automatically public content.
 
 `LearningCandidateLimits`: 128 bilingual sentences, combined text 100KiB,
-declaration 8KiB, 32 pending candidates, and 32MiB actual serialized UTF-8 candidate
-records retained across all states. The latter counts original plus latest text;
+declaration 8KiB, 32 pending candidates, and 32MiB actual serialized UTF-8 business
+candidate records retained across all states. Schema4 excludes exactly its three
+strictly validated internal fields (`englishEpoch`, `narrationChoice`, and
+`narrationTextOnlyConfirmationRef`) from that existing business quota. Other
+fields remain counted; full-snapshot and narration-journal limits still apply.
+The business quota counts original plus latest text;
 rejection frees a pending slot but does not delete history or bypass total size.
 The transport also needs its own bounded byte stream/deadline/concurrency before
 JSON parsing. Candidate metadata caps are not a total disk/large-file throughput
@@ -214,22 +218,25 @@ Within the private configured root, the partition is
 `learning.json`, `learning.bak`, `learning.next`, `learning.bak.next`, possible
 `learning.recovery.next`, and `store.marker`. This namespace is separate from
 material_core even when both receive the same root.
-Current envelope is schema3. Readers accept schemas1/2 and retain the original
+Current envelope is schema4. Readers accept schemas1/2/3 and retain the original
 manual/synthetic/external text records and paused checkpoints. V2 candidates carry
 inputVersion2, originalMedia and optional first-invalidation metadata. Old B1
-records default to inputVersion1 when absent and are not expanded during migration;
-explicit1 also remains text-only. Actual complete candidate records still count
-against the existing 32MiB/32-pending quota; no allowance or eviction is added.
+records default to inputVersion1 when absent; migration preserves their business
+layout and adds only the internal epoch. Explicit1 also remains text-only. The
+existing business 32MiB/32-pending quota is retained without content eviction.
 
-Migration archives the original validated schema1/2 snapshot, then writes backup3,
-primary3 and marker3. A genuine first initialization may lack a backup; a corrupt,
+Migration archives the original validated schema1/2/3 primary and available backup,
+then writes backup4, primary4 and marker4 before exposing a stable scope. A genuine
+legacy first initialization may lack a backup; a corrupt,
 unreadable or non-file backup is never treated as absent. Interrupted migration
-resumes only with a validated original archive and equivalent projected snapshots.
-The schema boundary is one-way and inconsistent/unknown marker states hold. Legacy
+between old schemas may resume only with a validated original archive and equivalent
+projected snapshots. Any incomplete boundary involving schema4 holds and preserves
+the original peers and marker. The schema boundary is one-way. Conflicting peer
+sequences and inconsistent/unknown marker states hold. Legacy
 archives are diagnostic evidence, never automatic fallback after the boundary.
 
 This is **new readers of old data**, not a downgrade compatibility claim. Old
-binaries reopening completed schema3 cannot read primary or backup. An old
+binaries reopening completed schema4 cannot read primary or backup. An old
 writer already running in memory may ignore new protocols, so upgrades require
 the old learning instance to end first. The owning App must enforce its root OS
 lock for cooperating new processes; this FileStore itself remains single-writer

@@ -5,6 +5,7 @@ import 'package:playback_core/playback_core.dart';
 
 export 'src/file_learning_store.dart';
 export 'src/external_candidate_media.dart';
+export 'narration_contracts.dart';
 
 enum LearningState { pending, partial, ready }
 

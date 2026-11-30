@@ -13,19 +13,28 @@ import 'pcm_wave.dart';
 
 part 'file_learning_candidates.dart';
 part 'file_learning_media_candidates.dart';
+part 'file_learning_narration_validation.dart';
+part 'file_learning_narration.dart';
 
 /// File-backed single-writer experiment; never opens a player or calls AI.
 final class FileLearningStore
     implements
         LearningStore,
         LearningCandidateStore,
-        LearningMediaCandidateStore {
-  FileLearningStore._(this._root, this._materials);
+        LearningMediaCandidateStore,
+        NarrationFacade {
+  FileLearningStore._(this._root, this._materials, this._narrationResourceGate);
   static Future<FileLearningStore> open({
     required Directory root,
     required MaterialStore materials,
+    NarrationResourceGate narrationResourceGate =
+        const UnavailableNarrationResourceGate(),
   }) async {
-    final store = FileLearningStore._(root.absolute, materials);
+    final store = FileLearningStore._(
+      root.absolute,
+      materials,
+      narrationResourceGate,
+    );
     try {
       await store._load();
       return store;
@@ -38,6 +47,7 @@ final class FileLearningStore
 
   final Directory _root;
   final MaterialStore _materials;
+  final NarrationResourceGate _narrationResourceGate;
   late Directory _partition;
   late Map<String, dynamic> _data;
   late LearningRecoveryReport _report;
@@ -47,6 +57,14 @@ final class FileLearningStore
   LearningPlaybackSession? _active;
   final Random _random = Random.secure();
   final Map<String, int> _snapshotSchemas = {};
+  // A declared schema4 that fails validation must still fence legacy fallback.
+  final Map<String, int> _declaredSnapshotSchemas = {};
+  bool _narrationRetired = false;
+  final Set<String> _narrationFences = {};
+  final Set<Future<void>> _narrationAdmitted = {};
+  final List<AsyncError> _narrationBackgroundErrors = [];
+  final Set<String> _narrationMaterialInFlight = {};
+  Future<void>? _closeFuture;
   static final _ids = RegExp(r'^[0-9a-f]{32}$');
   static final _hashes = RegExp(r'^[0-9a-f]{64}$');
   static final _references = RegExp(r'^[A-Za-z0-9:_-]{1,160}$');
@@ -54,6 +72,55 @@ final class FileLearningStore
   String get trustedOwnerId => _materials.trustedOwnerId;
   @override
   LearningRecoveryReport get recoveryReport => _report;
+  String get narrationScopeId {
+    if (_closed) _fail(LearningErrorCode.closed);
+    if (_hold != null) _fail(LearningErrorCode.recoveryHold);
+    final value = _data['scopeId'];
+    if (value is! String || !_ids.hasMatch(value)) {
+      _fail(LearningErrorCode.recoveryHold);
+    }
+    return value as String;
+  }
+
+  NarrationScope get narrationScope =>
+      NarrationScope(scopeId: narrationScopeId, ownerId: trustedOwnerId);
+  @override
+  Future<NarrationOperationView> prepare(NarrationPrepareRequest request) =>
+      this._prepareNarration(request);
+  @override
+  Future<NarrationOperationView> read(String operationId) =>
+      _run(() async => this._narrationView(this._narrationRecord(operationId)));
+  @override
+  Future<NarrationOperationView> cancel({
+    required String operationId,
+    required int expectedOperationRevision,
+  }) => this._cancelNarration(operationId, expectedOperationRevision);
+  void retireNarrationAdmission() => this._retireNarration();
+  Future<void> drainNarrationOperations() => this._drainNarration();
+
+  /// Owner-only explicit opt-out. This is deliberately absent from AgentBridge
+  /// and the existing receive/review capability's implicit confirmation method.
+  Future<LearningVersion> confirmTextOnlyCandidate({
+    required String candidateId,
+    required int expectedRevision,
+    required String confirmationRequestId,
+  }) {
+    if (_closed || _narrationRetired)
+      return Future.error(
+        const LearningStoreException(LearningErrorCode.closed),
+      );
+    _checkId(candidateId);
+    _candidateString(confirmationRequestId, 256, singleLine: true);
+    if (expectedRevision < 1) _fail(LearningErrorCode.invalidInput);
+    return _run(
+      () => this._confirmTextOnlyCandidate(
+        candidateId,
+        expectedRevision,
+        confirmationRequestId,
+      ),
+    );
+  }
+
   Map<String, dynamic> get _versions =>
       _data['versions'] as Map<String, dynamic>;
   Map<String, dynamic> get _checkpoints =>
@@ -164,7 +231,7 @@ final class FileLearningStore
   void _validate(
     Map<String, dynamic> p, {
     bool legacy = false,
-    int schema = 3,
+    int schema = 4,
   }) {
     bool id(Object? v) => v is String && _ids.hasMatch(v);
     bool time(Object? v) =>
@@ -335,15 +402,20 @@ final class FileLearningStore
     } else {
       this._validateCandidates(p, schema: schema);
     }
+    this._validateNarrationPayload(p, schema: schema);
   }
 
   Future<Map<String, dynamic>?> _snapshot(File file) async {
     if (!await _regular(file)) return null;
     final envelope =
         jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    if (envelope['schema'] is int) {
+      _declaredSnapshotSchemas[file.path] = envelope['schema'] as int;
+    }
     if ((envelope['schema'] != 1 &&
             envelope['schema'] != 2 &&
-            envelope['schema'] != 3) ||
+            envelope['schema'] != 3 &&
+            envelope['schema'] != 4) ||
         envelope['payload'] is! Map<String, dynamic>) {
       throw const FormatException('invalid_learning_manifest');
     }
@@ -370,7 +442,7 @@ final class FileLearningStore
     await _regular(next);
     await next.writeAsString(
       jsonEncode({
-        'schema': 3,
+        'schema': 4,
         'payload': p,
         'sha256': _hash(utf8.encode(jsonEncode(p))),
       }),
@@ -411,12 +483,12 @@ final class FileLearningStore
     if (_writeBlocked) _fail(LearningErrorCode.writeFailed);
   }
 
-  Future<void> _writeMarker3() async {
+  Future<void> _writeMarker4() async {
     final next = _file('store.marker.next');
     await _regular(next);
     await _regular(_file('store.marker'));
-    await next.writeAsString('learning_core:3', flush: true);
-    if (await next.readAsString() != 'learning_core:3')
+    await next.writeAsString('learning_core:4', flush: true);
+    if (await next.readAsString() != 'learning_core:4')
       _fail(LearningErrorCode.writeFailed);
     await next.rename(_file('store.marker').path);
   }
@@ -514,6 +586,10 @@ final class FileLearningStore
       'store.marker.next',
       'learning.schema1.snapshot.next',
       'learning.schema2.snapshot.next',
+      'learning.schema3.snapshot.next',
+      'learning.schema1.backup.snapshot.next',
+      'learning.schema2.backup.snapshot.next',
+      'learning.schema3.backup.snapshot.next',
     ]) {
       if (await FileSystemEntity.type(_file(name).path, followLinks: false) !=
           FileSystemEntityType.notFound)
@@ -521,99 +597,156 @@ final class FileLearningStore
     }
     var status = LearningRecoveryStatus.clean;
     if (primary == null && backup == null) {
-      if (!fresh) _fail(LearningErrorCode.corruptStore);
-      _data = {
+      if (!fresh) {
+        if (marker == 'learning_core:4' ||
+            (_declaredSnapshotSchemas[_file('learning.json').path] ?? 0) >= 4 ||
+            (_declaredSnapshotSchemas[_file('learning.bak').path] ?? 0) >= 4) {
+          await _persistHold('migration_uncertain');
+        }
+        _fail(LearningErrorCode.corruptStore);
+      }
+      _data = this._initializeNarrationPayload({
         'ownerId': trustedOwnerId,
         'sequence': 0,
         'versions': <String, dynamic>{},
         'checkpoints': <String, dynamic>{},
         'candidates': <String, dynamic>{},
         'candidateDeliveries': <String, dynamic>{},
-      };
+      });
       await _replace(
         _file('learning.bak'),
         _data,
         temp: _file('learning.bak.next'),
       );
       await _replace(_file('learning.json'), _data);
-      await _writeMarker3();
+      await _writeMarker4();
       status = LearningRecoveryStatus.initialized;
-    } else if (primary == null) {
-      await _persistHold('lossy_fallback');
-      _data = _upgradePayload(
-        backup!,
-        _snapshotSchemas[_file('learning.bak').path]!,
-      );
-      await _replace(
-        _file('learning.json'),
-        _data,
-        temp: _file('learning.recovery.next'),
-      );
-      status = LearningRecoveryStatus.recoveredFromBackup;
-      issues.add('backup_used');
     } else {
-      final ps = _snapshotSchemas[_file('learning.json').path]!;
-      final bs = _snapshotSchemas[_file('learning.bak').path];
-      _data = _upgradePayload(primary, ps);
-      if (_hold == null) {
-        if (marker == 'learning_core:3') {
-          if (ps != 3 || bs != 3) await _persistHold('migration_uncertain');
-        } else if (marker != 'learning_core:1' && marker != 'learning_core:2') {
-          await _persistHold('marker_invalid');
+      final primaryPath = _file('learning.json').path;
+      final backupPath = _file('learning.bak').path;
+      final ps = _snapshotSchemas[primaryPath];
+      final bs = _snapshotSchemas[backupPath];
+      final declaredPrimary = _declaredSnapshotSchemas[primaryPath];
+      final declaredBackup = _declaredSnapshotSchemas[backupPath];
+      final newSchemaObserved =
+          marker == 'learning_core:4' ||
+          (declaredPrimary != null && declaredPrimary >= 4) ||
+          (declaredBackup != null && declaredBackup >= 4);
+      if (newSchemaObserved) {
+        // A valid schema4 is preferred for read-only evidence; never project it
+        // down to schema3 or reconstruct a missing scope from older backup.
+        if (ps == 4 && primary != null) {
+          _data = primary;
+        } else if (bs == 4 && backup != null) {
+          _data = backup;
+          status = LearningRecoveryStatus.recoveredFromBackup;
+          issues.add('backup_used');
         } else {
+          _data = _upgradePayload(primary ?? backup!, (ps ?? bs)!);
+        }
+        final sequenceConflict =
+            primary != null &&
+            backup != null &&
+            ps == 4 &&
+            bs == 4 &&
+            (((primary['sequence'] as int) < (backup['sequence'] as int)) ||
+                (primary['sequence'] as int) - (backup['sequence'] as int) >
+                    1 ||
+                (primary['sequence'] == backup['sequence'] &&
+                    jsonEncode(primary) != jsonEncode(backup)));
+        if (sequenceConflict &&
+            (backup['sequence'] as int) > (primary['sequence'] as int)) {
+          _data = backup; // Read-only evidence, never a repair/write authority.
+          issues.add('backup_newer_conflict');
+        }
+        if (ps != 4 ||
+            bs != 4 ||
+            marker != 'learning_core:4' ||
+            primary == null ||
+            backup == null ||
+            primary['scopeId'] != backup['scopeId'] ||
+            issues.contains('pending_write') ||
+            sequenceConflict) {
+          await _persistHold('migration_uncertain');
+        }
+        // Deliberately leave original primary/backup/archive bytes untouched.
+      } else if (primary == null) {
+        await _persistHold('lossy_fallback');
+        _data = _upgradePayload(backup!, bs!);
+        status = LearningRecoveryStatus.recoveredFromBackup;
+        issues.add('backup_used');
+      } else {
+        _data = _upgradePayload(primary, ps!);
+        if (_hold == null) {
           try {
-            final legacySchema = marker == 'learning_core:1' ? 1 : 2;
-            final backupAbsent =
-                await FileSystemEntity.type(
-                  _file('learning.bak').path,
-                  followLinks: false,
-                ) ==
-                FileSystemEntityType.notFound;
             final pending = issues.contains('pending_write');
             var allowed = false;
-            if (ps == legacySchema &&
-                !pending &&
-                ((backupAbsent && !issues.contains('backup_corrupt')) ||
-                    bs == legacySchema)) {
-              await _archiveForUpgrade(_file('learning.json'), primary, ps);
-              allowed = true;
-            } else if (bs == 3 &&
-                backup != null &&
-                !pending &&
-                jsonEncode(_upgradePayload(primary, ps)) ==
-                    jsonEncode(backup) &&
-                (ps == legacySchema || ps == 3)) {
-              final archived = await _upgradeArchive(legacySchema);
+            if (marker == 'learning_core:3') {
               allowed =
-                  archived != null &&
-                  jsonEncode(_upgradePayload(archived, legacySchema)) ==
-                      jsonEncode(backup);
-            } else if (marker == 'learning_core:1' &&
-                !pending &&
-                (ps == 1 || ps == 2) &&
-                bs == 2 &&
-                backup != null &&
-                jsonEncode(_upgradePayload(primary, ps)) ==
-                    jsonEncode(backup) &&
-                (backup['candidates'] as Map).isEmpty &&
-                (backup['candidateDeliveries'] as Map).isEmpty) {
-              final archive = await _upgradeArchive(1);
-              allowed =
-                  archive != null &&
-                  jsonEncode(_upgradePayload(archive, 1)) == jsonEncode(backup);
-              if (allowed && ps == 2)
-                await _archiveForUpgrade(_file('learning.json'), primary, 2);
-            }
-            if (allowed) {
-              await _replace(
-                _file('learning.bak'),
-                _data,
-                temp: _file('learning.bak.next'),
-              );
-              await _replace(_file('learning.json'), _data);
-              await _writeMarker3();
+                  ps == 3 &&
+                  bs == 3 &&
+                  !pending &&
+                  backup != null &&
+                  this._snapshotSequenceCompatible(primary, ps, backup, bs!);
+            } else if (marker == 'learning_core:1' ||
+                marker == 'learning_core:2') {
+              final legacySchema = marker == 'learning_core:1' ? 1 : 2;
+              final backupAbsent =
+                  await FileSystemEntity.type(
+                    _file('learning.bak').path,
+                    followLinks: false,
+                  ) ==
+                  FileSystemEntityType.notFound;
+              if (ps == legacySchema &&
+                  !pending &&
+                  ((backupAbsent && !issues.contains('backup_corrupt')) ||
+                      (bs == legacySchema &&
+                          backup != null &&
+                          this._snapshotSequenceCompatible(
+                            primary,
+                            ps,
+                            backup,
+                            bs!,
+                          )))) {
+                await _archiveForUpgrade(_file('learning.json'), primary, ps);
+                allowed = true;
+              } else if (bs == 3 &&
+                  backup != null &&
+                  !pending &&
+                  jsonEncode(_upgradePayload(primary, ps)) ==
+                      jsonEncode(backup) &&
+                  (ps == legacySchema || ps == 3)) {
+                final archived = await _upgradeArchive(legacySchema);
+                allowed =
+                    archived != null &&
+                    jsonEncode(_upgradePayload(archived, legacySchema)) ==
+                        jsonEncode(backup);
+              } else if (marker == 'learning_core:1' &&
+                  !pending &&
+                  (ps == 1 || ps == 2) &&
+                  bs == 2 &&
+                  backup != null &&
+                  jsonEncode(_upgradePayload(primary, ps)) ==
+                      jsonEncode(backup) &&
+                  (backup['candidates'] as Map).isEmpty &&
+                  (backup['candidateDeliveries'] as Map).isEmpty) {
+                final archived = await _upgradeArchive(1);
+                allowed =
+                    archived != null &&
+                    jsonEncode(_upgradePayload(archived, 1)) ==
+                        jsonEncode(backup);
+                if (allowed && ps == 2)
+                  await _archiveForUpgrade(_file('learning.json'), primary, 2);
+              }
             } else {
-              await _persistHold('migration_uncertain');
+              await _persistHold('marker_invalid');
+            }
+            if (_hold == null) {
+              if (allowed) {
+                await this._migrateNarrationSchema(primary, ps, backup, bs);
+              } else {
+                await _persistHold('migration_uncertain');
+              }
             }
           } catch (_) {
             await _persistHold('migration_uncertain');
@@ -809,7 +942,9 @@ final class FileLearningStore
                     dynamic
                   >)[textOrigin['external']['candidateId']]
               as Map<String, dynamic>?;
-      if (candidate != null && (candidate['inputVersion'] ?? 1) == 2) {
+      if (candidate != null &&
+          (candidate['inputVersion'] ?? 1) == 2 &&
+          !this._textOnlyConfirmationProven(candidate, v, _data)) {
         review = this._mediaReviewRecord(
           candidate,
           issues: await this._mediaIssues(candidate),
@@ -1165,8 +1300,15 @@ final class FileLearningStore
     required int expectedRevision,
   }) => _run(() => this._rejectCandidate(candidateId, expectedRevision));
   @override
-  Future<void> close() => _run(() async {
-    _active = null;
-    _closed = true;
-  });
+  Future<void> close() => _closeFuture ??= () async {
+    retireNarrationAdmission();
+    try {
+      await drainNarrationOperations();
+    } finally {
+      await _run(() async {
+        _active = null;
+        _closed = true;
+      });
+    }
+  }();
 }
