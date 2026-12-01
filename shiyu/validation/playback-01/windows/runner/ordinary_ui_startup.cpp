@@ -283,7 +283,7 @@ std::shared_ptr<State> Validate(const Options& options, const std::shared_ptr<St
   state->options = options; state->sid = CurrentSid(*state);
   auto raw_cwd = CurrentDirectory(); PlainAncestors(raw_cwd, *state);
   auto base = OpenPlain(raw_cwd, true, *state, "base"); state->base = Canonical(base->value);
-  Need(Leaf(state->base) == L".ui-runs" || Leaf(state->base) == L".ui-runs-n3", "fixed-base-name"); state->base_id = FileIdentity(base->value); Private(base,*state,true); state->pins.push_back(base);
+  Need(Leaf(state->base) == L".ui-runs" || Leaf(state->base) == L".ui-runs-n3" || Leaf(state->base) == L".ui-runs-n3b", "fixed-base-name"); state->base_id = FileIdentity(base->value); Private(base,*state,true); state->pins.push_back(base);
   state->workspace = Parent(state->base);
   auto workspace = OpenPlain(state->workspace, true, *state, "workspace"); state->workspace_id = FileIdentity(workspace->value); state->pins.push_back(workspace);
   auto anchor = OpenPlain(Join(state->base,L"anchor.m"), false,*state,"anchor",true); Private(anchor,*state,false);

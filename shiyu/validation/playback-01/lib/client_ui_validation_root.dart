@@ -237,7 +237,9 @@ final class ClientUiRootPlan {
     uiNeed(
       (m['basePath'] == _join(m['workspacePath'] as String, '.ui-runs') ||
               m['basePath'] ==
-                  _join(m['workspacePath'] as String, '.ui-runs-n3')) &&
+                  _join(m['workspacePath'] as String, '.ui-runs-n3') ||
+              m['basePath'] ==
+                  _join(m['workspacePath'] as String, '.ui-runs-n3b')) &&
           m['runPath'] == _join(m['basePath'] as String, args.runId) &&
           m['profilePath'] == _join(m['runPath'] as String, 'profile'),
       'fixed-domain',

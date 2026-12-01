@@ -11,7 +11,8 @@ int main() {
   auto check = [&](bool value) { if (!value) throw std::runtime_error("pure-base-policy"); ++checks; };
   check(ActualValidationBaseLeaf(L".ui-runs"));
   check(ActualValidationBaseLeaf(L".ui-runs-n3"));
-  for (const auto& leaf : {L".ui-runs-x", L".ui-runs-n30", L".ui-runs-n3-extra", L".UI-RUNS-N3", L"profile", L""}) {
+  check(ActualValidationBaseLeaf(L".ui-runs-n3b"));
+  for (const auto& leaf : {L".ui-runs-x", L".ui-runs-n30", L".ui-runs-n3-extra", L".ui-runs-n3b-extra", L".ui-runs-n3c", L".UI-RUNS-N3", L"profile", L""}) {
     check(!ActualValidationBaseLeaf(leaf));
   }
   const std::vector<std::wstring> args = {L"--shiyu-ui-validation=ordinary-empty-ui", L"--shiyu-ui-run=ui-1234abcd",

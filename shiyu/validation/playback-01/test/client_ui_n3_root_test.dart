@@ -64,7 +64,7 @@ void main() {
   test(
     'old and new fixed validation bases pass the same complete guard',
     () async {
-      for (final leaf in ['.ui-runs', '.ui-runs-n3']) {
+      for (final leaf in ['.ui-runs', '.ui-runs-n3', '.ui-runs-n3b']) {
         final source = FixtureUiSource(proofFor(leaf));
         final plan = await ClientUiRootPlan.guard(
           fixtureArgs(),
@@ -84,6 +84,8 @@ void main() {
         proofFor('.ui-runs-x'),
         proofFor('.ui-runs-n30'),
         proofFor('.ui-runs-n3-extra'),
+        proofFor('.ui-runs-n3b-extra'),
+        proofFor('.ui-runs-n3c'),
         proofFor(
           '.ui-runs-n3',
           baseOverride: r'C:\other-workspace\.ui-runs-n3',
