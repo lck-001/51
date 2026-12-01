@@ -11,6 +11,8 @@ import 'package:agent_bridge/agent_bridge_contracts.dart';
 
 import 'client_application.dart';
 import 'client_n3_android_scope.dart';
+import 'client_n3_public_narration_scope.dart';
+import 'client_n3_public_narration_dependencies.dart';
 import 'client_startup_retention.dart';
 import 'client_ui_wire.dart';
 import 'client_ui_validation_root.dart';
@@ -34,6 +36,15 @@ Future<void> main(List<String> args) async {
       android: Platform.isAndroid,
       scope: const String.fromEnvironment('SHIYU_N3_ANDROID_VALIDATION_SCOPE'),
     );
+    if (const bool.fromEnvironment('SHIYU_N3_PUBLIC_NARRATION_ONLY')) {
+      if (!kDebugMode ||
+          !Platform.isWindows ||
+          validation == null ||
+          validation.runId !=
+              const String.fromEnvironment('SHIYU_N3_PUBLIC_NARRATION_SCOPE')) {
+        throw const N3PublicNarrationException();
+      }
+    }
   } catch (_) {
     stderr.writeln('ui_validation_entry_rejected');
     exit(64);
@@ -72,11 +83,29 @@ Future<void> main(List<String> args) async {
     if (plan != null) {
       uiNeed(await proofSource.absent(plan.profilePath), 'profile-reentered');
     }
+    final publicNarration = N3PublicNarrationScope.guard(
+      enabled: const bool.fromEnvironment('SHIYU_N3_PUBLIC_NARRATION_ONLY'),
+      debug: kDebugMode,
+      windows: Platform.isWindows,
+      validatedPlan: plan != null,
+      plannedScope: const String.fromEnvironment(
+        'SHIYU_N3_PUBLIC_NARRATION_SCOPE',
+      ),
+      runId: plan?.arguments.runId ?? '',
+      attempt: plan?.arguments.attempt ?? '',
+      configuration:
+          const bool.fromEnvironment('SHIYU_N3_PUBLIC_NARRATION_ONLY')
+          ? Platform.environment['SHIYU_N3_PUBLIC_NARRATION_CONFIG']
+          : null,
+    );
     final originalOwner = ClientApplicationOwner.open(
       root: root,
       silentValidation:
           plan != null || (kDebugMode && args.contains('--silent-validation')),
       startupAttempt: startup,
+      narrationDependencies: publicNarration == null
+          ? null
+          : n3PublicNarrationDependencies(publicNarration),
     );
     final owner = await startup.observe(
       ClientStartupOperation.ownerOpen,
