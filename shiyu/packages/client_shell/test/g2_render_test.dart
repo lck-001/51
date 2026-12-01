@@ -59,7 +59,7 @@ void main() {
     },
   );
   testWidgets(
-    'long meaning at 200 percent short landscape is readable to its tail inside bounded expanded card',
+    'long meaning at 200 percent short landscape is readable in one page scroll',
     (tester) async {
       final h = (await tester.runAsync(real.Harness.create))!;
       final v = (await tester.runAsync(() async {
@@ -121,6 +121,22 @@ void main() {
               )
               .first,
         );
+        final pageScrollable = find
+            .descendant(
+              of: find.byKey(const Key('reader-page-scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        final page = tester.state<ScrollableState>(pageScrollable);
+        expect(page.position.maxScrollExtent, greaterThan(10));
+        expect(
+          tester
+              .widget<ListView>(find.byKey(const Key('learning-reader')))
+              .physics,
+          isA<NeverScrollableScrollPhysics>(),
+          reason:
+              'The natural reader has only one user-scrollable vertical page.',
+        );
         final sentenceOffset = reader.position.pixels;
         final firstSentence = find.byKey(
           Key('sentence-${v.sentences.first.sentenceId}'),
@@ -128,9 +144,9 @@ void main() {
         final firstRelativeTop =
             tester.getRect(firstSentence).top -
             tester.getRect(find.byKey(const Key('learning-reader'))).top;
-        expect(reader.position.maxScrollExtent, greaterThan(10));
+        expect(reader.position.maxScrollExtent, closeTo(0, .1));
         await flow.tap(tester, expand);
-        expect(reader.position.maxScrollExtent, greaterThan(10));
+        expect(reader.position.maxScrollExtent, closeTo(0, .1));
         expect(reader.position.pixels, sentenceOffset);
         expect(tester.takeException(), isNull);
         final scroll = find.byKey(const Key('dictionary-details-scroll'));
@@ -147,14 +163,20 @@ void main() {
               .expanded,
           isTrue,
         );
-        // The header stays visible after expansion; scroll the outer reader
-        // explicitly to inspect the bounded details, as a user can do.
-        await tester.ensureVisible(scroll);
-        await tester.pumpAndSettle();
-        await tester.drag(scroll, const Offset(0, -2000));
-        await tester.pumpAndSettle();
+        // Details participate in the same page flow rather than a second
+        // scrollable viewport. Scroll that actual page to the source tail.
         final tail = find.byKey(const Key('dictionary-source'));
-        expect(tester.getRect(tail).overlaps(tester.getRect(scroll)), isTrue);
+        await tester.scrollUntilVisible(
+          tail,
+          250,
+          scrollable: pageScrollable,
+          maxScrolls: 50,
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(tail).overlaps(tester.getRect(pageScrollable)),
+          isTrue,
+        );
         await real.capture(tester, 'g2-reader-long-200-tail.png');
         await flow.tap(tester, expand);
         expect(
@@ -197,9 +219,10 @@ void main() {
         expect(
           reader.position.pixels,
           sentenceOffset,
-          reason: 'outer card visibility must preserve the independent sentence scroll',
+          reason:
+              'dictionary changes must preserve the current paragraph state',
         );
-        expect(reader.position.maxScrollExtent, greaterThan(10));
+        expect(reader.position.maxScrollExtent, closeTo(0, .1));
         expect(
           tester.getRect(firstSentence).top -
               tester.getRect(find.byKey(const Key('learning-reader'))).top,

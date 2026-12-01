@@ -2032,11 +2032,93 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
         : version.sentences[currentIndex].sentenceId;
     return LayoutBuilder(
       builder: (context, constraints) {
+        final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+        // The breakpoint reserves real chrome and a readable paragraph region;
+        // it does not manufacture content height. Large text uses one page flow.
+        final minimumSplitHeight =
+            (_wordExpanded ? 440.0 : 400.0) * math.max(1.0, scale);
+        final naturalFlow =
+            scale > 1.4 || constraints.maxHeight < minimumSplitHeight;
         final maxCard = math.max(
-          64.0,
-          math.min(190.0, constraints.maxHeight - 280),
+          120.0,
+          math.min(190.0, constraints.maxHeight - 360 * math.max(1.0, scale)),
         );
+        Widget paragraph() => version.sentences.isEmpty
+            ? _empty(
+                Icons.description_outlined,
+                '英文内容尚未准备',
+                detail: '不会用占位翻译或AI完成状态替代实际内容。',
+              )
+            : KeyedSubtree(
+                // Natural flow's zero-extent paragraph must not overwrite the
+                // split reader's independently saved position for this version.
+                key: PageStorageKey<String>(
+                  'reader-position:${version.binding.ownerId}:'
+                  '${version.binding.learningVersionId}:'
+                  '${naturalFlow ? 'natural' : 'split'}',
+                ),
+                child: ListView(
+                  key: const Key('learning-reader'),
+                  primary: false,
+                  shrinkWrap: naturalFlow,
+                  physics: naturalFlow
+                      ? const NeverScrollableScrollPhysics()
+                      : null,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  children: [
+                    for (final sentence in version.sentences)
+                      Container(
+                        key: Key('sentence-${sentence.sentenceId}'),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 10,
+                          horizontal: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: sentence.sentenceId == playingSentence
+                              ? ShiyuClientTokens.hint
+                              : Colors.transparent,
+                          border: Border(
+                            bottom: const BorderSide(
+                              color: ShiyuClientTokens.line,
+                            ),
+                            left: BorderSide(
+                              color: sentence.sentenceId == playingSentence
+                                  ? ShiyuClientTokens.action
+                                  : Colors.transparent,
+                              width: 3,
+                            ),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 0,
+                              runSpacing: 5,
+                              children: _wordSpans(sentence),
+                            ),
+                            if (_showChinese)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 10),
+                                child: Text(
+                                  sentence.translation.isEmpty
+                                      ? '本句中文对照未提供'
+                                      : sentence.translation,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: ShiyuClientTokens.muted,
+                                    height: 1.8,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              );
         final content = Column(
+          mainAxisSize: naturalFlow ? MainAxisSize.min : MainAxisSize.max,
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 7, 20, 8),
@@ -2062,68 +2144,7 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
                 ],
               ),
             ),
-            Expanded(
-              child: version.sentences.isEmpty
-                  ? _empty(
-                      Icons.description_outlined,
-                      '英文内容尚未准备',
-                      detail: '不会用占位翻译或AI完成状态替代实际内容。',
-                    )
-                  : ListView(
-                      key: const Key('learning-reader'),
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      children: [
-                        for (final sentence in version.sentences)
-                          Container(
-                            key: Key('sentence-${sentence.sentenceId}'),
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 10,
-                              horizontal: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: sentence.sentenceId == playingSentence
-                                  ? ShiyuClientTokens.hint
-                                  : Colors.transparent,
-                              border: Border(
-                                bottom: const BorderSide(
-                                  color: ShiyuClientTokens.line,
-                                ),
-                                left: BorderSide(
-                                  color: sentence.sentenceId == playingSentence
-                                      ? ShiyuClientTokens.action
-                                      : Colors.transparent,
-                                  width: 3,
-                                ),
-                              ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Wrap(
-                                  spacing: 0,
-                                  runSpacing: 5,
-                                  children: _wordSpans(sentence),
-                                ),
-                                if (_showChinese)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 10),
-                                    child: Text(
-                                      sentence.translation.isEmpty
-                                          ? '本句中文对照未提供'
-                                          : sentence.translation,
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: ShiyuClientTokens.muted,
-                                        height: 1.8,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-            ),
+            if (naturalFlow) paragraph() else Expanded(child: paragraph()),
             Container(
               key: const Key('playback-controls'),
               decoration: const BoxDecoration(
@@ -2181,8 +2202,10 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
                         ),
                       ],
                     ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 8,
+                    runSpacing: 4,
                     children: [
                       Text(
                         snapshot == null ? '尚未打开音频' : _time(snapshot.position),
@@ -2311,19 +2334,15 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
                 ],
               ),
             ),
-            _dictionary(maxCard),
+            _dictionary(maxCard, naturalFlow: naturalFlow),
           ],
         );
-        final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-        if (constraints.maxHeight < 520 || scale > 1.4) {
-          return SingleChildScrollView(
-            child: SizedBox(
-              height: math.max(constraints.maxHeight, 720 * scale),
-              child: content,
-            ),
-          );
-        }
-        return content;
+        return naturalFlow
+            ? SingleChildScrollView(
+                key: const Key('reader-page-scroll'),
+                child: content,
+              )
+            : content;
       },
     );
   }
@@ -2393,7 +2412,7 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
     });
   }
 
-  Widget _dictionary(double maxHeight) {
+  Widget _dictionary(double maxHeight, {bool naturalFlow = false}) {
     final result = _wordResult;
     final subtitle = _wordLoading
         ? '正在查询，不影响原句与播放位置…'
@@ -2410,10 +2429,40 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
           : TextOverflow.clip,
       style: const TextStyle(fontSize: 12, color: ShiyuClientTokens.muted),
     );
+    Widget details() => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        meaning(),
+        if (result?.example != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(
+              result!.example!,
+              style: const TextStyle(fontSize: 13, height: 1.7),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Text(
+            result == null
+                ? '查词服务暂不可用，你可以继续阅读和练习。'
+                : '词条来源：${result.sourceLabel}',
+            key: const Key('dictionary-source'),
+            style: const TextStyle(
+              fontSize: 11,
+              height: 1.6,
+              color: ShiyuClientTokens.muted,
+            ),
+          ),
+        ),
+      ],
+    );
     return Container(
       key: const Key('dictionary-card'),
       width: double.infinity,
-      height: _wordExpanded
+      height: naturalFlow
+          ? null
+          : _wordExpanded
           ? math.max(maxHeight, 120)
           : largeText
           ? null
@@ -2489,39 +2538,18 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
           ),
           if (!_wordExpanded) meaning(compact: true),
           if (_wordExpanded)
-            Expanded(
-              child: SingleChildScrollView(
+            if (naturalFlow)
+              KeyedSubtree(
                 key: const Key('dictionary-details-scroll'),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    meaning(),
-                    if (result?.example != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Text(
-                          result!.example!,
-                          style: const TextStyle(fontSize: 13, height: 1.7),
-                        ),
-                      ),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: Text(
-                        result == null
-                            ? '查词服务暂不可用，你可以继续阅读和练习。'
-                            : '词条来源：${result.sourceLabel}',
-                        key: const Key('dictionary-source'),
-                        style: const TextStyle(
-                          fontSize: 11,
-                          height: 1.6,
-                          color: ShiyuClientTokens.muted,
-                        ),
-                      ),
-                    ),
-                  ],
+                child: details(),
+              )
+            else
+              Expanded(
+                child: SingleChildScrollView(
+                  key: const Key('dictionary-details-scroll'),
+                  child: details(),
                 ),
               ),
-            ),
         ],
       ),
     );
