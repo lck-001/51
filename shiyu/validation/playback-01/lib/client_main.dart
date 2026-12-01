@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 import 'dart:isolate';
 import 'dart:developer' as developer;
 
@@ -9,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:agent_bridge/agent_bridge_contracts.dart';
 
 import 'client_application.dart';
+import 'client_n3_android_scope.dart';
 import 'client_startup_retention.dart';
 import 'client_ui_wire.dart';
 import 'client_ui_validation_root.dart';
@@ -18,12 +20,19 @@ import 'client_ui_validation_frame.dart';
 /// Explicit client target. The original native playback probe remains unchanged.
 Future<void> main(List<String> args) async {
   ClientUiArguments? validation;
+  ClientN3AndroidScope? androidValidation;
   try {
     validation = ClientUiArguments.parse(
       args,
       debug: kDebugMode,
       windows: Platform.isWindows,
       validationOnly: const bool.fromEnvironment('SHIYU_UI_VALIDATION_ONLY'),
+    );
+    androidValidation = ClientN3AndroidScope.guard(
+      enabled: const bool.fromEnvironment('SHIYU_N3_ANDROID_VALIDATION_ONLY'),
+      debug: kDebugMode,
+      android: Platform.isAndroid,
+      scope: const String.fromEnvironment('SHIYU_N3_ANDROID_VALIDATION_SCOPE'),
     );
   } catch (_) {
     stderr.writeln('ui_validation_entry_rejected');
@@ -48,11 +57,18 @@ Future<void> main(List<String> args) async {
     startup.mediaLibraryAttempted = true;
     MediaKit.ensureInitialized();
     startup.mediaLibraryReturned = true;
-    final root = plan == null
-        ? Directory(
-            '${(await getApplicationSupportDirectory()).path}/shiyu_client_local_v1',
-          )
-        : Directory(plan.profilePath);
+    final applicationSupport = plan == null
+        ? await getApplicationSupportDirectory()
+        : null;
+    final root = plan != null
+        ? Directory(plan.profilePath)
+        : androidValidation != null
+        ? androidValidation.profileDirectory(applicationSupport!)
+        : Directory('${applicationSupport!.path}/shiyu_client_local_v1');
+    final freshAndroidProfile =
+        androidValidation != null &&
+        await FileSystemEntity.type(root.path, followLinks: false) ==
+            FileSystemEntityType.notFound;
     if (plan != null) {
       uiNeed(await proofSource.absent(plan.profilePath), 'profile-reentered');
     }
@@ -66,6 +82,29 @@ Future<void> main(List<String> args) async {
       ClientStartupOperation.ownerOpen,
       originalOwner,
     );
+    if (androidValidation != null) {
+      // Same ordinary owner/UI. Only the separately identified debug build
+      // seeds one declared synthetic candidate through the normal Store APIs.
+      final receipt = await prepareN3AndroidBootstrap(
+        scope: androidValidation,
+        applicationSupportDirectory: applicationSupport!,
+        profileDirectory: root,
+        materials: owner.materials,
+        learning: owner.learning,
+        freshProfile: freshAndroidProfile,
+        defaultUnavailable:
+            true, // open above deliberately injects no provider.
+      );
+      stdout.writeln(
+        jsonEncode({
+          'stage': 'n3_android_controlled_candidate_ready',
+          'scope': receipt.scope,
+          'candidateId': receipt.candidateId,
+          'reused': receipt.reused,
+          'provider': 'Unavailable',
+        }),
+      );
+    }
     final app = ShiyuLocalClient(owner: owner);
     if (plan == null) {
       runApp(app);
@@ -88,7 +127,7 @@ Future<void> main(List<String> args) async {
     }
   } catch (error, stack) {
     final failure = startup.fail(error, stack);
-    if (validation != null) {
+    if (validation != null || androidValidation != null) {
       stderr.writeln('ui_validation_startup_retained');
       await startup.holdResident();
       return;
