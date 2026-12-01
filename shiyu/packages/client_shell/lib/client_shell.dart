@@ -155,6 +155,7 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
   String? _lastAssistantCandidate;
   String? _arrivalAnnouncement;
   bool _reviewingCandidate = false;
+  bool _readerInboxOpen = false;
   bool _assistantBusy = false;
   final _privateRoutes = <ModalRoute<dynamic>>{};
   int _candidateReviewRequest = 0;
@@ -220,6 +221,7 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
       _dismissPrivateRoutes();
       _candidateReviewRequest++;
       _reviewingCandidate = false;
+      _readerInboxOpen = false;
       _assistantBusy = false;
       _selectionEpoch++;
       _lookupEpoch++;
@@ -977,7 +979,59 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
     }
   }
 
-  List<Widget> _candidateInbox() {
+  Future<void> _openReaderCandidateInbox() async {
+    if (!_scope(_scopeEpoch) ||
+        _selected == null ||
+        _readerInboxOpen ||
+        _saving ||
+        _confirming)
+      return;
+    final scope = _scopeEpoch;
+    _readerInboxOpen = true;
+    try {
+      // A temporary review route keeps the same reader subtree, selection,
+      // scroll position and dictionary alive. Playback remains owner-managed.
+      final candidate = await showModalBottomSheet<LearningCandidate>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (sheetContext) => _privateSurface(
+          sheetContext,
+          FractionallySizedBox(
+            heightFactor: .8,
+            child: Column(
+              children: [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    key: const Key('reader-candidate-inbox-close'),
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                    child: const Text('返回阅读'),
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: _candidateInbox(
+                      onSelected: (candidate) =>
+                          Navigator.of(sheetContext).pop(candidate),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (candidate != null && _scope(scope)) {
+        await _openCandidateReview(candidate);
+      }
+    } finally {
+      if (_scope(scope)) _readerInboxOpen = false;
+    }
+  }
+
+  List<Widget> _candidateInbox({ValueChanged<LearningCandidate>? onSelected}) {
     final pending = _candidates
         .where((c) => c.state == LearningCandidateState.pendingReview)
         .toList();
@@ -1022,7 +1076,9 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
                     '${candidate.sentences.length} 句 · ${_candidateMediaLabel(candidate.mediaReview)} · ${candidate.submission.transport == CandidateTransport.controlledTest ? '受控测试内容' : '外部助手提供'}',
                   ),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => unawaited(_openCandidateReview(candidate)),
+                  onTap: () => onSelected != null
+                      ? onSelected(candidate)
+                      : unawaited(_openCandidateReview(candidate)),
                 ),
             ],
           ),
@@ -1296,6 +1352,10 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
                   onPressed: _saving || _confirming
                       ? null
                       : () {
+                          if (_tab == 0 && _selected != null) {
+                            unawaited(_openReaderCandidateInbox());
+                            return;
+                          }
                           _leaveReader();
                           _navigate(0);
                         },
@@ -1856,7 +1916,13 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
       if (listenable == null) return _reader(const ClientPlaybackView());
       return ValueListenableBuilder<ClientPlaybackView>(
         valueListenable: listenable,
-        builder: (_, view, __) => _reader(view),
+        // Keep reader semantics in its own region when the formal session
+        // changes beneath a temporary review route; children remain accessible.
+        builder: (_, view, __) => Semantics(
+          container: true,
+          explicitChildNodes: true,
+          child: _reader(view),
+        ),
       );
     }
     if (_learning.isEmpty &&
