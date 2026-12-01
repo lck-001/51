@@ -1,5 +1,8 @@
 library;
 
+export 'client_narration_controller.dart';
+export 'client_narration_preview.dart';
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -36,6 +39,7 @@ final class ShiyuClientRuntime {
     required this.learning,
     required this.playback,
     required this.coordinator,
+    this.beforeOpenLearning,
   }) {
     if (materials.trustedOwnerId != learning.trustedOwnerId) {
       throw const ClientRuntimeException(ClientRuntimeErrorCode.ownerMismatch);
@@ -53,6 +57,7 @@ final class ShiyuClientRuntime {
   final LearningStore learning;
   final Playback playback;
   final LearningPlaybackCoordinator coordinator;
+  final Future<void> Function()? beforeOpenLearning;
   final _view = ValueNotifier<ClientPlaybackView>(const ClientPlaybackView());
   late final StreamSubscription<LearningPlaybackSnapshot> _coordinatorEvents;
   late final StreamSubscription<PlaybackSnapshot> _playbackEvents;
@@ -115,6 +120,9 @@ final class ShiyuClientRuntime {
     _opening = true;
     _clear();
     try {
+      final stoppedPreview = beforeOpenLearning?.call();
+      if (stoppedPreview != null) await stoppedPreview;
+      if (_closed || epoch != _epoch) return;
       if (expected.binding.ownerId != materials.trustedOwnerId) {
         throw const ClientRuntimeException(
           ClientRuntimeErrorCode.ownerMismatch,
@@ -224,6 +232,7 @@ final class ShiyuClientRuntime {
     Future<void> Function()? onRevokeAssistant,
     Future<AgentBridgeSetup> Function()? onAssistantSetup,
     ValueListenable<bool>? applicationRetired,
+    NarrationReviewPort? narrationReviews,
   }) {
     if (_closed)
       throw const ClientRuntimeException(ClientRuntimeErrorCode.closed);
@@ -247,6 +256,7 @@ final class ShiyuClientRuntime {
       onRevokeAssistant: onRevokeAssistant,
       onAssistantSetup: onAssistantSetup,
       applicationRetired: applicationRetired,
+      narrationReviews: narrationReviews,
     );
   }
 

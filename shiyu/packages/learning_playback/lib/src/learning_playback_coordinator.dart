@@ -309,7 +309,7 @@ final class LearningPlaybackCoordinator {
   /// Invalidate old open/restore work before selecting read-only content.
   /// True is observed stopped/idle, never just an accepted Stop command.
   /// A failed attempt keeps the old binding available for an explicit retry.
-  Future<bool> suspendForReadOnly() async {
+  Future<bool> suspendForReadOnly({bool preserveProgress = false}) async {
     if (_closed) return false;
     final initial = _playback.current;
     if (initial.item != null &&
@@ -317,6 +317,64 @@ final class LearningPlaybackCoordinator {
       throw const LearningPlaybackException(
         LearningPlaybackErrorCode.ownerMismatch,
       );
+    }
+    if (preserveProgress) {
+      if ({
+            LearningPlaybackPhase.preparing,
+            LearningPlaybackPhase.opening,
+            LearningPlaybackPhase.awaitingLoad,
+            LearningPlaybackPhase.restoring,
+          }.contains(_phase) ||
+          _playback.current.pendingSeek != null) {
+        throw const LearningPlaybackException(
+          LearningPlaybackErrorCode.notReady,
+        );
+      }
+      if (_saveBlocked) {
+        throw const LearningPlaybackException(
+          LearningPlaybackErrorCode.checkpointFailed,
+        );
+      }
+      if (_session != null &&
+          _phase == LearningPlaybackPhase.ready &&
+          _saving &&
+          !_protectCheckpoint) {
+        final originalGeneration = _generation;
+        var stableToken = _playback.current.token;
+        var observed =
+            _loaded(_playback.current) &&
+            {
+              PlaybackActual.paused,
+              PlaybackActual.ended,
+            }.contains(_playback.current.actual);
+        if (!observed) {
+          final paused = await dispatch(const Pause());
+          stableToken = paused.token;
+          observed =
+              paused.accepted &&
+              await _wait(
+                originalGeneration,
+                (s) =>
+                    _loaded(s) &&
+                    s.token == paused.token &&
+                    s.actual == PlaybackActual.paused &&
+                    s.pendingSeek == null,
+              );
+        }
+        if (!observed || !_own(originalGeneration)) return false;
+        if (_playback.current.token != stableToken) return false;
+        // Persist the last observed position before changing the generation or
+        // disabling saving; queued writes must not skip the final checkpoint.
+        _queueCheckpoint(_playback.current);
+        await _saveTail;
+        if (!_own(originalGeneration)) return false;
+        if (_playback.current.token != stableToken) return false;
+        if (_saveBlocked) {
+          throw const LearningPlaybackException(
+            LearningPlaybackErrorCode.checkpointFailed,
+          );
+        }
+      }
     }
     final generation = ++_generation;
     _manual++;

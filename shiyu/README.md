@@ -136,3 +136,7 @@ M13方案评审已收口，详见[联合结论](docs/reviews/M13-conclusion.md)�
 ## 2026-11-30 真实朗读结果与固定学习版
 
 [CV1 N2](docs/reviews/CV1-N2-real-public-narration-results.md)已用新建公开材料实际完成校对、fresh worker、真实 WAV 登记、结果绑定、一次 ready 确认及同版暂停位置重开核对。245 项关联检查通过，另有实际链路独立复核。普通 App 的通用私料资源仍默认未接入；下一项接原型的试听/确认界面及同版播放，人工听感、专业评分与四端完整验收继续单列。
+
+## 2026-12-01 普通客户端试听与确认接线
+
+[N3限定机制记录](docs/reviews/CV1-N3-client-narration-preview-mechanisms.md)接入真实候选状态与确认前只读试听、同播放器互斥、改稿封停、一次确认及同版暂停恢复；界面全套87项与独立真实Store/播放器机制检查通过。当前在准备准确普通客户端入口的新Windows/Android候选，provider默认未接入，真实平台及集中人工验收不由Widget或替身结果代替。

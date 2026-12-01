@@ -8,6 +8,7 @@ export 'src/file_learning_store.dart';
 export 'src/external_candidate_media.dart';
 export 'narration_contracts.dart';
 export 'narration_execution.dart';
+export 'narration_review.dart';
 
 enum LearningState { pending, partial, ready }
 

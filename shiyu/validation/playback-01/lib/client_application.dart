@@ -18,6 +18,7 @@ import 'client_preview_frame.dart';
 import 'client_material_import.dart';
 import 'client_shutdown.dart';
 import 'client_private_storage.dart';
+import 'client_narration_dependencies.dart';
 import 'client_startup_retention.dart';
 import 'client_ui_validation_session.dart';
 import 'client_retirement.dart';
@@ -26,8 +27,9 @@ import 'playback/foreground_host.dart';
 import 'playback/playback_host.dart';
 import 'playback/windows_playback_host.dart';
 
-/// App/process ownership, never page-owned native resources. This local preview
-/// has no login, cloud sync, generated content, dictionary or scoring provider.
+/// App/process ownership, never page-owned native resources. Default assembly
+/// has no login, cloud sync, dictionary or scoring provider. Narration requires
+/// the owner's separately reviewed optional dependencies.
 final class ClientApplicationOwner implements ClientUiOwner {
   ClientApplicationOwner._();
 
@@ -39,6 +41,8 @@ final class ClientApplicationOwner implements ClientUiOwner {
   late final PlaybackController playback;
   late final LearningPlaybackCoordinator coordinator;
   late final ShiyuClientRuntime runtime;
+  late final ClientNarrationController narrationController;
+  late final ClientNarrationPreviewController narrationPreview;
   late final ClientMaterialImportController materialImports;
   late final LearningRootLock rootLock;
   late final AgentBridgeController agentBridge;
@@ -57,6 +61,7 @@ final class ClientApplicationOwner implements ClientUiOwner {
     required Directory root,
     bool silentValidation = false,
     ClientStartupAttempt? startupAttempt,
+    ClientNarrationOwnerDependencies? narrationDependencies,
   }) async {
     final attempt = startupAttempt ?? ClientStartupAttempt();
     final owner = ClientApplicationOwner._();
@@ -67,6 +72,8 @@ final class ClientApplicationOwner implements ClientUiOwner {
     ClientCachedEngine? engine;
     LearningPlaybackCoordinator? coordinator;
     ShiyuClientRuntime? runtime;
+    ClientNarrationController? narrationController;
+    ClientNarrationPreviewController? narrationPreview;
     try {
       final binaryDirectory = File(Platform.resolvedExecutable).parent;
       final androidImportCache = Platform.isAndroid
@@ -79,6 +86,10 @@ final class ClientApplicationOwner implements ClientUiOwner {
         proxyCommand: ['${binaryDirectory.path}/tools/shiyu_agent_proxy.exe'],
         androidImportCache: androidImportCache,
         startupAttempt: attempt,
+        narrationResourceGate:
+            narrationDependencies?.gate ??
+            const UnavailableNarrationResourceGate(),
+        narrationWorker: narrationDependencies?.worker,
       );
       attempt.retain(ClientStartupRef.storage, storage);
       owner.storage = storage;
@@ -90,6 +101,7 @@ final class ClientApplicationOwner implements ClientUiOwner {
       final materials = storage.materials,
           learning = storage.learning,
           cache = storage.playableCache;
+      final previewCache = storage.createNarrationPreviewCache();
       owner.assistantStatus.value = owner.agentBridge.current;
       owner._assistantEvents = owner.agentBridge.snapshots.listen((status) {
         owner.assistantStatus.value = status;
@@ -105,7 +117,13 @@ final class ClientApplicationOwner implements ClientUiOwner {
       engine = ClientCachedEngine(
         cache: cache,
         currentScope: () => owner.playback.current.token,
-        beforePlay: host.preparePlay,
+        beforePlay: (token) async {
+          final preview = owner.narrationPreview;
+          if (!await preview.allowsNativePlay(token)) return false;
+          final allowed = await host!.preparePlay(token);
+          return allowed && await preview.allowsNativePlay(token);
+        },
+        previewResolver: previewCache.resolveForEngine,
         silentValidation: silentValidation,
       );
       attempt.retain(ClientStartupRef.engine, engine);
@@ -118,11 +136,26 @@ final class ClientApplicationOwner implements ClientUiOwner {
         mediaCache: cache,
       );
       attempt.retain(ClientStartupRef.coordinator, owner.coordinator);
+      owner.narrationPreview = narrationPreview =
+          ClientNarrationPreviewController(
+            learning: learning,
+            playback: owner.playback,
+            cache: previewCache,
+            suspendFormalPlayback: () =>
+                owner.coordinator.suspendForReadOnly(preserveProgress: true),
+          );
+      owner.narrationController = narrationController =
+          ClientNarrationController(
+            learning: learning,
+            configuration: narrationDependencies?.configuration,
+            previewOwner: narrationPreview,
+          );
       owner.runtime = runtime = ShiyuClientRuntime.attach(
         materials: materials,
         learning: learning,
         playback: owner.playback,
         coordinator: owner.coordinator,
+        beforeOpenLearning: () => owner.narrationPreview.stop(),
       );
       attempt.retain(ClientStartupRef.runtime, owner.runtime);
       owner._retirement = ClientRetirement(
@@ -134,10 +167,12 @@ final class ClientApplicationOwner implements ClientUiOwner {
             FocusManager.instance.primaryFocus?.unfocus();
           },
           owner.engine.retireOpenAdmission,
+          owner.narrationController.retire,
           owner.storage.retire,
         ],
         drains: [
           owner.runtime.detach,
+          owner.narrationController.drain,
           owner.coordinator.close,
           owner.storage.drainWriters,
           () {
@@ -207,10 +242,16 @@ final class ClientApplicationOwner implements ClientUiOwner {
         final cleanup = ClientRetirement(
           admissions: [
             if (engine != null) engine.retireOpenAdmission,
+            if (narrationController != null) narrationController.retire,
+            if (narrationController == null && narrationPreview != null)
+              narrationPreview.retire,
             current.retire,
           ],
           drains: [
             if (runtime != null) runtime.detach,
+            if (narrationController != null) narrationController.drain,
+            if (narrationController == null && narrationPreview != null)
+              narrationPreview.drain,
             if (coordinator != null) coordinator.close,
             current.drainWriters,
             if (owner._assistantEvents != null) owner._assistantEvents!.cancel,
@@ -385,6 +426,7 @@ class _ShiyuLocalClientState extends State<ShiyuLocalClient>
       onStartImport: widget.owner.materialImports.start,
       assistantStatus: widget.owner.assistantStatus,
       applicationRetired: widget.owner.frozen,
+      narrationReviews: widget.owner.narrationController,
       onAuthorizeAssistant: Platform.isWindows
           ? (request) async {
               await widget.owner.agentBridge.authorize(request);

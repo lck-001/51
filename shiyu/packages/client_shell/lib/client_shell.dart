@@ -11,6 +11,9 @@ import 'package:agent_bridge/agent_bridge_contracts.dart';
 import 'package:learning_core/learning_core.dart';
 import 'package:playback_core/playback_core.dart';
 
+import 'narration_review_port.dart';
+export 'narration_review_port.dart';
+
 import 'src/candidate_review_sheet.dart';
 import 'src/assistant_connection_widgets.dart';
 
@@ -121,6 +124,7 @@ class ShiyuClientShell extends StatefulWidget {
     this.onRevokeAssistant,
     this.onAssistantSetup,
     this.applicationRetired,
+    this.narrationReviews,
   });
   final MaterialStore materials;
   final LearningStore learning;
@@ -136,6 +140,7 @@ class ShiyuClientShell extends StatefulWidget {
   final Future<void> Function()? onRevokeAssistant;
   final Future<AgentBridgeSetup> Function()? onAssistantSetup;
   final ValueListenable<bool>? applicationRetired;
+  final NarrationReviewPort? narrationReviews;
   @override
   State<ShiyuClientShell> createState() => _ShiyuClientShellState();
 }
@@ -209,7 +214,8 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
       _arrivalAnnouncement = null;
     }
     if (!identical(oldWidget.materials, widget.materials) ||
-        !identical(oldWidget.learning, widget.learning)) {
+        !identical(oldWidget.learning, widget.learning) ||
+        !identical(oldWidget.narrationReviews, widget.narrationReviews)) {
       _scopeEpoch++;
       _dismissPrivateRoutes();
       _candidateReviewRequest++;
@@ -776,6 +782,45 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
     }
   }
 
+  Future<void> _resumeSelectedLearning() async {
+    final selected = _selected, callback = widget.onOpenLearning;
+    if (selected == null ||
+        selected.state != LearningState.ready ||
+        callback == null ||
+        _opening ||
+        _commandBusy ||
+        !_scope(_scopeEpoch))
+      return;
+    final scope = _scopeEpoch, selection = _selectionEpoch;
+    bool current() =>
+        _scope(scope) &&
+        selection == _selectionEpoch &&
+        _selected?.binding.sameAs(selected.binding) == true;
+    setState(() {
+      _opening = true;
+      _message = '正在恢复当前版本，打开后保持暂停…';
+    });
+    try {
+      // An explicit reopen of this fixed version. Preserve the reader, lookup,
+      // and selection; opening never submits a Play command from the Widget.
+      await callback(selected);
+      if (!current()) return;
+      final live = _bound(widget.playback?.value ?? const ClientPlaybackView());
+      setState(() {
+        _message = !_hasUsableReaderSession(live)
+            ? '音频尚未确认打开，阅读位置和词卡已保留。请核对资源状态后重试。'
+            : live!.intent == PlaybackIntent.paused &&
+                  live.actual == PlaybackActual.paused
+            ? '已恢复当前版本，保持暂停。'
+            : '已重新连接当前版本，请核对播放器状态。';
+      });
+    } catch (_) {
+      if (current()) setState(() => _message = '当前音频未能恢复，阅读位置和词卡已保留。请稍后重试。');
+    } finally {
+      if (current()) setState(() => _opening = false);
+    }
+  }
+
   Future<void> _lookup(String word, SentenceAnchor sentence) async {
     final version = _selected;
     if (version == null || _opening || !_scope(_scopeEpoch)) return;
@@ -914,6 +959,7 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
           sheetContext,
           CandidateReviewSheet(
             candidates: store,
+            narrationReview: widget.narrationReviews,
             materials: widget.materials,
             candidateId: candidate.candidateId,
             isCurrentScope: () =>
@@ -1916,6 +1962,20 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
     PlaybackActual.failed => '播放未确认',
   };
 
+  bool _hasUsableReaderSession(PlaybackSnapshot? snapshot) =>
+      snapshot != null &&
+      snapshot.engineAvailable &&
+      snapshot.hostReady &&
+      snapshot.error == null &&
+      snapshot.duration != null &&
+      snapshot.duration! > Duration.zero &&
+      snapshot.pendingSeek == null &&
+      {
+        PlaybackActual.paused,
+        PlaybackActual.playing,
+        PlaybackActual.ended,
+      }.contains(snapshot.actual);
+
   PlaybackSnapshot? _bound(ClientPlaybackView view) {
     final selected = _selected, snapshot = view.snapshot;
     if (selected == null ||
@@ -2099,6 +2159,28 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
                           }
                         : null,
                   ),
+                  if (version.state == LearningState.ready &&
+                      !_hasUsableReaderSession(snapshot) &&
+                      widget.onOpenLearning != null)
+                    Column(
+                      children: [
+                        OutlinedButton.icon(
+                          key: const Key('reader-resume-learning'),
+                          onPressed: !_opening && !_commandBusy
+                              ? () => unawaited(_resumeSelectedLearning())
+                              : null,
+                          icon: const Icon(Icons.headphones_outlined),
+                          label: Text(_opening ? '正在恢复…' : '继续学习'),
+                        ),
+                        const Text(
+                          '重新打开当前版本，保持暂停。',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: ShiyuClientTokens.muted,
+                          ),
+                        ),
+                      ],
+                    ),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [

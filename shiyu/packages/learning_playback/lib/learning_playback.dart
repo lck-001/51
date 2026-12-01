@@ -6,6 +6,7 @@ import 'package:playback_core/playback_core.dart';
 
 export 'src/file_playable_cache.dart';
 export 'src/learning_playback_coordinator.dart';
+export 'src/narration_preview_cache.dart';
 
 enum LearningPlaybackErrorCode {
   invalidInput,

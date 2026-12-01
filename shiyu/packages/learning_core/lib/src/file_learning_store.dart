@@ -16,6 +16,7 @@ part 'file_learning_media_candidates.dart';
 part 'file_learning_narration_validation.dart';
 part 'file_learning_narration.dart';
 part 'file_learning_narration_results.dart';
+part 'file_learning_narration_review.dart';
 
 /// File-backed single-writer experiment; never opens a player or calls AI.
 final class FileLearningStore
@@ -109,6 +110,36 @@ final class FileLearningStore
   }) => this._cancelNarration(operationId, expectedOperationRevision);
   void retireNarrationAdmission() => this._retireNarration();
   Future<void> drainNarrationOperations() => this._drainNarration();
+  Future<CandidateNarrationProjection> readCandidateNarration(
+    String candidateId,
+  ) => this._admittedNarrationRead(
+    () => _run(() async => this._candidateNarrationProjection(candidateId)),
+  );
+  Future<NarrationPreviewPermit> prepareNarrationPreview({
+    required String candidateId,
+    required int expectedRevision,
+    required String resultDigest,
+  }) => this._prepareNarrationPreview(
+    candidateId,
+    expectedRevision,
+    resultDigest,
+  );
+  Future<NarrationPreviewAudio> readNarrationPreview(
+    NarrationPreviewPermit permit,
+  ) => this._readNarrationPreview(permit);
+  Future<bool> isNarrationPreviewCurrent(NarrationPreviewPermit permit) {
+    final owned = this._ownedNarrationPermit(permit);
+    if (_closed || _narrationRetired) return Future.value(false);
+    return this._admittedNarrationRead(() async {
+      try {
+        return await _run(() async => this._narrationPermitCurrent(owned));
+      } on LearningStoreException catch (error) {
+        if (error.code == LearningErrorCode.closed) return false;
+        rethrow;
+      }
+    });
+  }
+
   Future<NarrationOperationView> runNarration({
     required String operationId,
     required int expectedOperationRevision,

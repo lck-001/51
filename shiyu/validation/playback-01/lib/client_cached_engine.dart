@@ -10,6 +10,7 @@ final class ClientCachedEngine implements PlaybackEngineAdapter {
     required this.cache,
     required PlaybackToken Function() currentScope,
     required Future<bool> Function(PlaybackToken) beforePlay,
+    this.previewResolver,
     bool silentValidation = false,
   }) : _currentScope = currentScope {
     native = MediaKitEngine(
@@ -21,6 +22,7 @@ final class ClientCachedEngine implements PlaybackEngineAdapter {
   }
 
   final FilePlayableCache cache;
+  final Future<Uri> Function(PlaybackItem item)? previewResolver;
   final PlaybackToken Function() _currentScope;
   late final MediaKitEngine native;
   ({PlaybackToken token, String source})? _prepared;
@@ -56,7 +58,14 @@ final class ClientCachedEngine implements PlaybackEngineAdapter {
   Future<void> open(PlaybackItem item, PlaybackToken token) async {
     if (!_openAdmission || _currentScope() != token) return;
     if (!_matches(item, token)) throw StateError('media_binding_mismatch');
-    final source = await cache.resolveForEngine(item);
+    final Uri source;
+    if (NarrationPreviewCache.isPreviewItem(item)) {
+      final resolve = previewResolver;
+      if (resolve == null) throw StateError('preview_resolver_unavailable');
+      source = await resolve(item);
+    } else {
+      source = await cache.resolveForEngine(item);
+    }
     if (!_openAdmission || _currentScope() != token) return;
     _prepared = (token: token, source: source.toFilePath());
     await native.open(item, token);

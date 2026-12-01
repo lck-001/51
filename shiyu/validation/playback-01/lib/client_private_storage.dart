@@ -57,6 +57,26 @@ final class ClientPrivateStorage {
   final ClientMaterialImportController materialImports;
   final WindowsPrivateAppRootLease? _lease;
   final _retirements = <Future<void>>[];
+  NarrationPreviewCache? _narrationPreviewCache;
+
+  /// Registered with this same root's retirement and writer drain.
+  NarrationPreviewCache createNarrationPreviewCache() {
+    if (_retired) {
+      throw const LearningPlaybackException(LearningPlaybackErrorCode.closed);
+    }
+    return _narrationPreviewCache ??= NarrationPreviewCache(
+      root: Directory(
+        '${rootLock.rootDirectory.path}/playable-cache/narration-preview',
+      ),
+      learning: learning,
+      pathGuard: _lease == null
+          ? null
+          : (entry) {
+              _lease.verifyEffectivePath(entry.path);
+            },
+    );
+  }
+
   bool _retired = false,
       _drainSuccess = false,
       _learningClosed = false,
@@ -184,6 +204,20 @@ final class ClientPrivateStorage {
         authority!.verifyEffectivePath(entry.path);
       }
 
+      if (authority == null) {
+        final parent = child('playable-cache');
+        final type = await FileSystemEntity.type(
+          parent.path,
+          followLinks: false,
+        );
+        if (type == FileSystemEntityType.notFound) {
+          await parent.create();
+        } else if (type != FileSystemEntityType.directory) {
+          throw const LearningPlaybackException(
+            LearningPlaybackErrorCode.cacheCorrupt,
+          );
+        }
+      }
       cache = FilePlayableCache(
         root: child('playable-cache'),
         materials: materials,
@@ -290,6 +324,9 @@ final class ClientPrivateStorage {
       materialImports.retire,
       agentBridge.retire,
       learning.retireNarrationAdmission,
+      () {
+        _narrationPreviewCache?.retire();
+      },
     ]) {
       final future = Future<void>.sync(action);
       future.ignore();
@@ -314,6 +351,8 @@ final class ClientPrivateStorage {
         settle(materialImports.close),
         settle(playableCache.drain),
         settle(learning.drainNarrationOperations),
+        if (_narrationPreviewCache != null)
+          settle(_narrationPreviewCache!.drain),
         settle(() async {
           await settle(
             agentBridge.close,
