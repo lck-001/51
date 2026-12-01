@@ -21,6 +21,7 @@ import 'client_private_storage.dart';
 import 'client_narration_dependencies.dart';
 import 'client_startup_retention.dart';
 import 'client_ui_validation_session.dart';
+import 'client_ui_public_media.dart';
 import 'client_retirement.dart';
 import 'playback/android_audio_host.dart';
 import 'playback/foreground_host.dart';
@@ -362,13 +363,33 @@ final class ClientApplicationOwner implements ClientUiOwner {
   @override
   String get uiRootPath => rootLock.rootDirectory.path;
   @override
-  Future<Map<String, Object?>> uiActualFacts() async => {
-    'g1Held': rootLock.isHeld,
-    'learningCount': (await learning.listVersions()).length,
-    'materialCount': (await materials.listDrafts()).length,
-    'hasSelection': playback.current.item != null,
-    'hasSource': engine.native.diagnosticSummary()['hasSource'] == true,
-  };
+  Future<Map<String, Object?>> uiActualFacts() async {
+    final learningCount = (await learning.listVersions()).length;
+    final materialCount = (await materials.listDrafts()).length;
+    // All media observations are captured synchronously after the Store awaits.
+    // No callback payload is relabelled with a newer coordinator binding.
+    final observed = playback.current;
+    final formal = coordinator.current;
+    final preview = narrationPreview.view.value;
+    final reported = runtime.playbackView.value;
+    final hasSource = engine.native.diagnosticSummary()['hasSource'] == true;
+    return {
+      'g1Held': rootLock.isHeld,
+      'learningCount': learningCount,
+      'materialCount': materialCount,
+      'hasSelection': observed.item != null,
+      'hasSource': hasSource,
+      if (publicMediaEnabled(_uiValidation?.plan))
+        'publicMedia': publicMediaSnapshot(
+          playback: observed,
+          preview: preview,
+          formal: formal,
+          reported: reported,
+          hasNativeSource: hasSource,
+        ),
+    };
+  }
+
   @override
   Future<void> uiRequestExit() => shutdown.requestExit();
 

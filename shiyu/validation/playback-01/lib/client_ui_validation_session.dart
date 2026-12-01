@@ -4,6 +4,7 @@ import 'dart:developer' as developer;
 
 import 'client_ui_wire.dart';
 import 'client_ui_validation_root.dart';
+import 'client_ui_public_media.dart';
 
 abstract interface class ClientUiOwner {
   String get uiTrustedOwnerId;
@@ -292,6 +293,8 @@ final class ClientUiValidationSession {
         _phase = 'observing';
         final actual = await _owner!.uiActualFacts();
         uiNeed(!_failed && _frame != null, 'status-failed');
+        final publicMedia = publicMediaEnabled(plan);
+        if (publicMedia) validatePublicMedia(actual['publicMedia']);
         facts = {
           'ownerReady': true,
           'g1Held': actual['g1Held'],
@@ -300,9 +303,10 @@ final class ClientUiValidationSession {
           'materialCount': actual['materialCount'],
           'hasSelection': actual['hasSelection'],
           'hasSource': actual['hasSource'],
+          if (publicMedia) 'publicMedia': actual['publicMedia'],
           ..._frame!,
         };
-        uiObject(facts, _statusKeys);
+        uiObject(facts, {..._statusKeys, if (publicMedia) 'publicMedia'});
       }
       return {
         'method': method,
