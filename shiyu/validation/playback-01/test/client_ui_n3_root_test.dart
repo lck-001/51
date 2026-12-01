@@ -72,6 +72,7 @@ void main() {
         '.ui-runs-n3d',
         '.ui-runs-n3e',
         '.ui-runs-n3f',
+        '.ui-runs-n3g',
       ]) {
         final source = FixtureUiSource(proofFor(leaf));
         final plan = await ClientUiRootPlan.guard(
@@ -97,7 +98,8 @@ void main() {
         proofFor('.ui-runs-n3d-extra'),
         proofFor('.ui-runs-n3e-extra'),
         proofFor('.ui-runs-n3f-extra'),
-        proofFor('.ui-runs-n3g'),
+        proofFor('.ui-runs-n3g-extra'),
+        proofFor('.ui-runs-n3h'),
         proofFor(
           '.ui-runs-n3',
           baseOverride: r'C:\other-workspace\.ui-runs-n3',

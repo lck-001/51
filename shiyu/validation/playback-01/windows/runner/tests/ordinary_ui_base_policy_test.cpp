@@ -16,7 +16,8 @@ int main() {
   check(ActualValidationBaseLeaf(L".ui-runs-n3d"));
   check(ActualValidationBaseLeaf(L".ui-runs-n3e"));
   check(ActualValidationBaseLeaf(L".ui-runs-n3f"));
-  for (const auto& leaf : {L".ui-runs-x", L".ui-runs-n30", L".ui-runs-n3-extra", L".ui-runs-n3b-extra", L".ui-runs-n3c-extra", L".ui-runs-n3d-extra", L".ui-runs-n3e-extra", L".ui-runs-n3f-extra", L".ui-runs-n3g", L".UI-RUNS-N3", L"profile", L""}) {
+  check(ActualValidationBaseLeaf(L".ui-runs-n3g"));
+  for (const auto& leaf : {L".ui-runs-x", L".ui-runs-n30", L".ui-runs-n3-extra", L".ui-runs-n3b-extra", L".ui-runs-n3c-extra", L".ui-runs-n3d-extra", L".ui-runs-n3e-extra", L".ui-runs-n3f-extra", L".ui-runs-n3g-extra", L".ui-runs-n3h", L".UI-RUNS-N3", L"profile", L""}) {
     check(!ActualValidationBaseLeaf(leaf));
   }
   const std::vector<std::wstring> args = {L"--shiyu-ui-validation=ordinary-empty-ui", L"--shiyu-ui-run=ui-1234abcd",
