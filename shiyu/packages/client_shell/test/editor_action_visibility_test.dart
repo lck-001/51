@@ -14,6 +14,41 @@ import 'material_import_test.dart' as imports;
 import 'support/editor_io_timing.dart';
 
 Finder _key(String name) => find.byKey(Key(name));
+
+Future<void> _awaitSavedEditor(WidgetTester tester) async {
+  final elapsed = Stopwatch()..start();
+  bool completed() =>
+      _key('draft-confirm').evaluate().length == 1 &&
+      tester.widget<OutlinedButton>(_key('draft-confirm')).onPressed != null &&
+      find.text('草稿已保存在本机。确认后才会创建固定版本。').evaluate().isNotEmpty &&
+      find.text('正在保存…').evaluate().isEmpty &&
+      find.byType(CircularProgressIndicator).evaluate().isEmpty;
+  while (elapsed.elapsed < const Duration(seconds: 5)) {
+    // Yield the real IO event queue, then observe the actual rendered state.
+    // Generic no-spinner drain alone does not prove _saveDraft.finally ran.
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    if (completed()) {
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 50),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 1),
+      );
+      if (elapsed.elapsed < const Duration(seconds: 5) && completed()) return;
+    }
+  }
+  final exists = _key('draft-confirm').evaluate().length == 1;
+  fail(
+    'Editor save did not visibly finish within 5s: '
+    'confirmExists=$exists, '
+    'confirmEnabled=${exists ? tester.widget<OutlinedButton>(_key('draft-confirm')).onPressed != null : null}, '
+    'busy=${find.text('正在保存…').evaluate().isNotEmpty}, '
+    'spinner=${find.byType(CircularProgressIndicator).evaluate().length}, '
+    'inset=${tester.view.viewInsets.bottom}, '
+    'confirmRect=${exists ? tester.getRect(_key('draft-confirm')) : null}',
+  );
+}
+
 String _focused() {
   var result = 'unkeyed';
   final context = FocusManager.instance.primaryFocus?.context;
@@ -43,6 +78,18 @@ Future<void> _tab(WidgetTester tester, {bool reverse = false}) async {
 }
 
 Rect _viewport() {
+  RenderBox? fixedBar;
+  (FocusManager.instance.primaryFocus!.context! as Element)
+      .visitAncestorElements((element) {
+        if (element.widget.key == const Key('editor-action-bar')) {
+          fixedBar = element.findRenderObject()! as RenderBox;
+          return false;
+        }
+        return true;
+      });
+  if (fixedBar != null) {
+    return fixedBar!.localToGlobal(Offset.zero) & fixedBar!.size;
+  }
   final box =
       Scrollable.of(FocusManager.instance.primaryFocus!.context!).context
               .findRenderObject()!
@@ -132,7 +179,7 @@ class _Scene {
     expect(_focused(), 'draft-confirm');
     expect(
       FocusManager.instance.primaryFocus!.rect.bottom,
-      greaterThan(_viewport().bottom),
+      lessThanOrEqualTo(_viewport().bottom),
     );
   }
 
@@ -166,6 +213,119 @@ Future<_Scene> _open(WidgetTester tester) async {
 }
 
 void main() {
+  for (final sample in [
+    (const Size(900, 600), 0.0, 1.0),
+    (const Size(360, 640), 260.0, 1.3),
+    (const Size(320, 560), 200.0, 1.6),
+  ]) {
+    testWidgets('save and confirm stay visible without scrolling: $sample', (
+      tester,
+    ) async {
+      final h = (await tester.runAsync(fixture.Harness.create))!;
+      final longText = List.generate(
+        40,
+        (i) => '第$i段：这是独立合成的长材料，只在本地验证。',
+      ).join('\n');
+      try {
+        tester.view.physicalSize = sample.$1;
+        tester.view.devicePixelRatio = 1;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ShiyuClientTokens.lightTheme(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(sample.$3)),
+              child: child!,
+            ),
+            home: ShiyuClientShell(
+              materials: h.materials,
+              learning: h.learning,
+              onStartImport: () => imports.ControlledImport(h.materials),
+            ),
+          ),
+        );
+        await fixture.drain(tester);
+        await tester.tap(_key('nav-add'));
+        await tester.pumpAndSettle();
+        void actionsVisible() {
+          final navTop = tester.getRect(find.byType(NavigationBar)).top;
+          final keyboardTop = sample.$1.height - tester.view.viewInsets.bottom;
+          for (final name in ['draft-save', 'draft-confirm']) {
+            expect(_key(name), findsOneWidget);
+            final box = tester.getRect(_key(name));
+            expect(box.top, greaterThanOrEqualTo(0));
+            expect(box.bottom, lessThanOrEqualTo(navTop + .1));
+            expect(box.bottom, lessThanOrEqualTo(keyboardTop + .1));
+            expect(box.height, greaterThanOrEqualTo(44));
+            expect(_key(name).hitTestable(), findsOneWidget);
+          }
+        }
+
+        // The key actions must be visible even before any form scrolling.
+        actionsVisible();
+        Future<void> revealField(String name) async {
+          if (_key(name).evaluate().isEmpty) {
+            await tester.scrollUntilVisible(
+              _key(name),
+              100,
+              scrollable: find
+                  .descendant(
+                    of: _key('editor-fields-scroll'),
+                    matching: find.byType(Scrollable),
+                  )
+                  .first,
+            );
+          }
+          await tester.ensureVisible(_key(name));
+          await tester.pumpAndSettle();
+        }
+
+        await revealField('draft-title');
+        await tester.enterText(_key('draft-title'), '固定操作栏合成材料');
+        await revealField('draft-text');
+        await tester.enterText(_key('draft-text'), longText);
+        tester.view.viewInsets = FakeViewPadding(bottom: sample.$2);
+        await tester.pumpAndSettle();
+        actionsVisible();
+        expect(
+          tester.widget<OutlinedButton>(_key('draft-confirm')).onPressed,
+          isNull,
+        );
+        // Do not call ensureVisible on either action: these are ordinary taps.
+        await tester.tap(_key('draft-save'));
+        await fixture.drain(tester);
+        await _awaitSavedEditor(tester);
+        actionsVisible();
+        final drafts = (await tester.runAsync(h.materials.listDrafts))!;
+        expect(drafts, hasLength(1));
+        expect(drafts.single.text, longText);
+        expect(drafts.single.revision, 1);
+        expect(
+          (await tester.runAsync(
+            () => h.materials.listVersions(drafts.single.materialId),
+          ))!,
+          isEmpty,
+        );
+        expect(
+          tester.widget<OutlinedButton>(_key('draft-confirm')).onPressed,
+          isNotNull,
+        );
+        await tester.tap(_key('draft-confirm'));
+        await fixture.drain(tester);
+        expect(
+          (await tester.runAsync(
+            () => h.materials.listVersions(drafts.single.materialId),
+          ))!,
+          hasLength(1),
+        );
+        expect((await tester.runAsync(h.learning.listVersions))!, isEmpty);
+        expect(tester.takeException(), isNull);
+      } finally {
+        tester.view.resetViewInsets();
+        await fixture.unmountAndClose(tester, h);
+      }
+    });
+  }
   for (final action in ['draft-confirm', 'draft-save']) {
     testWidgets('selected reverse editor action is fully visible: $action', (
       tester,
@@ -220,17 +380,22 @@ void main() {
     }
   });
   for (final change in ['retired', 'view-roundtrip', 'detach']) {
-    testWidgets('late editor reveal is cancelled after $change', (
+    testWidgets('fixed editor focus does not move content after $change', (
       tester,
     ) async {
       final s = await _open(tester);
       try {
         await s.pendingConfirm();
-        final p = Scrollable.of(
-              tester.element(
-                find.byKey(const Key('draft-confirm'), skipOffstage: false),
-              ),
-            ).position,
+        final p = tester
+                .state<ScrollableState>(
+                  find
+                      .descendant(
+                        of: _key('editor-fields-scroll'),
+                        matching: find.byType(Scrollable),
+                      )
+                      .first,
+                )
+                .position,
             moves = <double>[];
         p.addListener(() => moves.add(p.pixels));
         if (change == 'retired') {

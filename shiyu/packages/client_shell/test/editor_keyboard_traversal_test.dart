@@ -50,10 +50,27 @@ Future<void> _tab(WidgetTester tester, {bool reverse = false}) async {
 void _expectVisibleFocus(WidgetTester tester, String name) {
   expect(_focusedKey(), name);
   expect(FocusManager.instance.highlightMode, FocusHighlightMode.traditional);
-  final bounds = FocusManager.instance.primaryFocus!.rect;
+  var bounds = FocusManager.instance.primaryFocus!.rect;
   final viewport = tester.getRect(
-    find.ancestor(of: _key(name), matching: find.byType(Scrollable)).first,
+    name == 'draft-save' || name == 'draft-confirm'
+        ? _key('editor-action-bar')
+        : find
+              .ancestor(of: _key(name), matching: find.byType(Scrollable))
+              .first,
   );
+  if (name == 'draft-title' || name == 'draft-text') {
+    // A multiline field may be taller than the scroll pane. Its active caret,
+    // rather than its entire scrollable contents, must remain unobscured.
+    final field = find
+        .descendant(of: _key(name), matching: find.byType(EditableText))
+        .first;
+    final editable = tester.widget<EditableText>(field);
+    expect(editable.controller.selection.isValid, isTrue);
+    final render = tester.state<EditableTextState>(field).renderEditable;
+    bounds = render
+        .getLocalRectForCaret(editable.controller.selection.extent)
+        .shift(render.localToGlobal(Offset.zero));
+  }
   expect(bounds.top, greaterThanOrEqualTo(viewport.top - 0.1));
   expect(bounds.bottom, lessThanOrEqualTo(viewport.bottom + 0.1));
 }
