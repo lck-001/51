@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsRole;
 
 import '../narration_review_port.dart';
 
@@ -785,173 +786,187 @@ class _CandidateReviewSheetState extends State<CandidateReviewSheet> {
         ),
         child: SizedBox(
           height: MediaQuery.sizeOf(context).height * .9,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 8, 4),
-                child: Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        '校对学习候选',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
+          child: Semantics(
+            key: const Key('candidate-dialog'),
+            container: true,
+            explicitChildNodes: true,
+            role: SemanticsRole.dialog,
+            label: '校对学习候选',
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 8, 4),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          '校对学习候选',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                    ),
-                    IconButton(
-                      key: const Key('candidate-close'),
-                      tooltip: '返回',
-                      onPressed: _busy || _commandBusy
-                          ? null
-                          : () => unawaited(_close()),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ],
-                ),
-              ),
-              if ((_narrationView?.errorMessage ?? _message) != null)
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      _narrationView?.errorMessage ?? _message!,
-                      key: const Key('candidate-message'),
-                    ),
+                      IconButton(
+                        key: const Key('candidate-close'),
+                        tooltip: '返回',
+                        onPressed: _busy || _commandBusy
+                            ? null
+                            : () => unawaited(_close()),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
                   ),
                 ),
-              Expanded(
-                child: _loading
-                    ? const Center(child: CircularProgressIndicator())
-                    : ListView(
-                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                        children: [
-                          if (_candidate != null) ...[
-                            Text(
-                              _candidate!.materialTitle,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            const Text('外部助手提供 · 请对照原文校对。'),
-                            if (_narrationView != null) _narrationStatus(),
-                            Text(
-                              _mediaSummary(),
-                              key: const Key('candidate-media-summary'),
-                            ),
-                            Wrap(
-                              spacing: 8,
-                              children: [
-                                TextButton(
-                                  onPressed: _showSource,
-                                  child: const Text('查看原文'),
-                                ),
-                                TextButton(
-                                  onPressed: _showDeclaration,
-                                  child: const Text('来源说明'),
-                                ),
-                              ],
-                            ),
-                            if (_candidate!.state !=
-                                LearningCandidateState.pendingReview)
+                if ((_narrationView?.errorMessage ?? _message) != null)
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _narrationView?.errorMessage ?? _message!,
+                        key: const Key('candidate-message'),
+                      ),
+                    ),
+                  ),
+                Expanded(
+                  child: _loading
+                      ? const Center(child: CircularProgressIndicator())
+                      : ListView(
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                          children: [
+                            if (_candidate != null) ...[
                               Text(
-                                _candidate!.state ==
-                                        LearningCandidateState.confirmed
-                                    ? '这份候选已加入学习。'
-                                    : '这份候选已拒绝，原材料仍保留。',
+                                _candidate!.materialTitle,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                          ],
-                          for (var i = 0; i < _english.length; i++) ...[
-                            Text(
-                              '第 ${i + 1} 句',
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.primary,
+                              const SizedBox(height: 8),
+                              const Text('外部助手提供 · 请对照原文校对。'),
+                              if (_narrationView != null) _narrationStatus(),
+                              Text(
+                                _mediaSummary(),
+                                key: const Key('candidate-media-summary'),
                               ),
-                            ),
-                            const SizedBox(height: 8),
-                            TextField(
-                              key: Key('candidate-english-$i'),
-                              controller: _english[i],
-                              enabled: _editable,
-                              minLines: 1,
-                              maxLines: null,
-                              onChanged: (_) => _updateDirty(),
-                              decoration: const InputDecoration(
-                                labelText: '英文',
-                                border: OutlineInputBorder(),
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            TextField(
-                              key: Key('candidate-chinese-$i'),
-                              controller: _chinese[i],
-                              enabled: _editable,
-                              minLines: 1,
-                              maxLines: null,
-                              onChanged: (_) => _updateDirty(),
-                              decoration: const InputDecoration(
-                                labelText: '中文对照',
-                                border: OutlineInputBorder(),
-                              ),
-                            ),
-                            const SizedBox(height: 18),
-                          ],
-                          if (_narrationView != null) _previewSurface(),
-                          if (_candidate?.state ==
-                              LearningCandidateState.pendingReview)
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                              child: Column(
+                              Wrap(
+                                spacing: 8,
                                 children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: OutlinedButton(
-                                          key: const Key('candidate-save'),
-                                          onPressed: _editable && _dirty
-                                              ? () => unawaited(_save())
-                                              : null,
-                                          child: const Text('保存校对'),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      if (_narration == null ||
-                                          _narrationView
-                                                  ?.readonlyState
-                                                  .selection ==
-                                              NarrationReviewSelection
-                                                  .externalB2)
-                                        Expanded(
-                                          child: FilledButton(
-                                            key: const Key('candidate-confirm'),
-                                            onPressed: _editable
-                                                ? () => unawaited(_confirm())
-                                                : null,
-                                            child: Text(
-                                              _busy ? '正在保存…' : '确认加入学习',
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                  if (_narration != null) _narrationActions(),
                                   TextButton(
-                                    key: const Key('candidate-reject'),
-                                    onPressed: _editable
-                                        ? () => unawaited(_reject())
-                                        : null,
-                                    child: const Text('拒绝候选'),
+                                    onPressed: _showSource,
+                                    child: const Text('查看原文'),
+                                  ),
+                                  TextButton(
+                                    onPressed: _showDeclaration,
+                                    child: const Text('来源说明'),
                                   ),
                                 ],
                               ),
-                            ),
-                        ],
-                      ),
-              ),
-            ],
+                              if (_candidate!.state !=
+                                  LearningCandidateState.pendingReview)
+                                Text(
+                                  _candidate!.state ==
+                                          LearningCandidateState.confirmed
+                                      ? '这份候选已加入学习。'
+                                      : '这份候选已拒绝，原材料仍保留。',
+                                ),
+                            ],
+                            for (var i = 0; i < _english.length; i++) ...[
+                              Text(
+                                '第 ${i + 1} 句',
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              TextField(
+                                key: Key('candidate-english-$i'),
+                                controller: _english[i],
+                                enabled: _editable,
+                                minLines: 1,
+                                maxLines: null,
+                                onChanged: (_) => _updateDirty(),
+                                decoration: const InputDecoration(
+                                  labelText: '英文',
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              TextField(
+                                key: Key('candidate-chinese-$i'),
+                                controller: _chinese[i],
+                                enabled: _editable,
+                                minLines: 1,
+                                maxLines: null,
+                                onChanged: (_) => _updateDirty(),
+                                decoration: const InputDecoration(
+                                  labelText: '中文对照',
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                              const SizedBox(height: 18),
+                            ],
+                            if (_narrationView != null) _previewSurface(),
+                            if (_candidate?.state ==
+                                LearningCandidateState.pendingReview)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  20,
+                                  8,
+                                  20,
+                                  16,
+                                ),
+                                child: Column(
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: OutlinedButton(
+                                            key: const Key('candidate-save'),
+                                            onPressed: _editable && _dirty
+                                                ? () => unawaited(_save())
+                                                : null,
+                                            child: const Text('保存校对'),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        if (_narration == null ||
+                                            _narrationView
+                                                    ?.readonlyState
+                                                    .selection ==
+                                                NarrationReviewSelection
+                                                    .externalB2)
+                                          Expanded(
+                                            child: FilledButton(
+                                              key: const Key(
+                                                'candidate-confirm',
+                                              ),
+                                              onPressed: _editable
+                                                  ? () => unawaited(_confirm())
+                                                  : null,
+                                              child: Text(
+                                                _busy ? '正在保存…' : '确认加入学习',
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    if (_narration != null) _narrationActions(),
+                                    TextButton(
+                                      key: const Key('candidate-reject'),
+                                      onPressed: _editable
+                                          ? () => unawaited(_reject())
+                                          : null,
+                                      child: const Text('拒绝候选'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
