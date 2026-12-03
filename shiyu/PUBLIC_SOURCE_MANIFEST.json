@@ -2607,6 +2607,12 @@
       "sha256": "6fd4c7f9d0dfa40d8f403851cdedb3c2066e52d40b476213daa64642a7c8cb65"
     },
     {
+      "path": "tools/check_android_plugin_registration.py",
+      "gitBlob": "04be4dfdc8057e20aeb61de1af8d8e65def80340",
+      "sizeBytes": 9701,
+      "sha256": "b25771331e603679feaba2a369e4724d14083475b6bbf9dac5d9c3c01b77b506"
+    },
+    {
       "path": "tools/check_public_tree.py",
       "gitBlob": "56daad9d8f2a8e727620af046dff7f83492f9ebf",
       "sizeBytes": 3890,
@@ -2619,10 +2625,22 @@
       "sha256": "72c60f9db5306cb4818436e87fe1f67cf11174e2d283bfca13d794546b47a49a"
     },
     {
+      "path": "tools/generate_android_plugin_registrant.dart",
+      "gitBlob": "5ffb3091bfdd178fa12e181dbbe27d997dfc1dfd",
+      "sizeBytes": 3872,
+      "sha256": "9ab7f1c802839a80a4421d29d81f362f8ec2227115902567cd4a599db86ef7b2"
+    },
+    {
       "path": "tools/public_fixture_policy.py",
       "gitBlob": "18132005fe265a20973738624fd0e06847fa6bc1",
       "sizeBytes": 514,
       "sha256": "8357e18b5036a4bdf38b22f50199393be5d566a631a7639620e89594d701ebce"
+    },
+    {
+      "path": "tools/test_check_android_plugin_registration.py",
+      "gitBlob": "2140a5cb351145c966d544b903d0b02f3033b983",
+      "sizeBytes": 3612,
+      "sha256": "5790d5dfddc83c134a2525669630d4abb005f9872cfae76f3b4ed353f12b0e4c"
     },
     {
       "path": "tools/test_public_fixture_policy.py",
