@@ -9,6 +9,9 @@ import 'package:material_core/material_core.dart';
 
 import 'client_material_import.dart';
 import 'client_startup_retention.dart';
+import 'client_private_storage_lifecycle.dart';
+export 'client_private_storage_lifecycle.dart'
+    show ClientStorageErrorCode, ClientStorageException;
 
 /// OS cache location supplied by the Android App owner, never by a document or
 /// external assistant. The suffix is shared with BoundedDocumentImport.kt.
@@ -19,20 +22,6 @@ final class AndroidMaterialImportCache {
   final Directory _cacheDirectory;
   Directory get stagingRoot =>
       Directory('${_cacheDirectory.path}/material_import_v1');
-}
-
-enum ClientStorageErrorCode {
-  notDrained,
-  learningNotClosed,
-  storesNotClosed,
-  shutdownUnconfirmed,
-}
-
-final class ClientStorageException implements Exception {
-  const ClientStorageException(this.code);
-  final ClientStorageErrorCode code;
-  @override
-  String toString() => 'ClientStorageException(${code.name})';
 }
 
 /// Headless App-owned storage composition. Does not construct a native host,
@@ -47,7 +36,16 @@ final class ClientPrivateStorage {
     required this.playableCache,
     required this.materialImports,
     required this._lease,
-  });
+  }) {
+    _lifecycle = ClientPrivateStorageLifecycle(
+      learning: learning,
+      retireOwner: retire,
+      drainOtherWriters: _drainOtherWriters,
+      closeMaterialStore: materials.close,
+      releaseRootAuthority: () =>
+          _lease != null ? _lease.close() : rootLock.release(),
+    );
+  }
   final LearningRootLock rootLock;
   final FileMaterialStore materials;
   final FileLearningStore learning;
@@ -77,19 +75,12 @@ final class ClientPrivateStorage {
     );
   }
 
-  bool _retired = false,
-      _drainSuccess = false,
-      _learningClosed = false,
-      _materialsClosed = false,
-      _authorityReleased = false;
-  Future<void>? _draining,
-      _closing,
-      _learningClosing,
-      _materialsClosing,
-      _authorityReleasing;
-  bool get writersDrained => _drainSuccess;
-  bool get authorityReleased => _authorityReleased;
-  bool get storesClosed => _learningClosed && _materialsClosed;
+  bool _retired = false;
+  late final ClientPrivateStorageLifecycle _lifecycle;
+  bool get writersDrained => _lifecycle.writersDrained;
+  bool get writersSettled => _lifecycle.writersSettled;
+  bool get storesClosed => _lifecycle.storesClosed;
+  bool get authorityReleased => _lifecycle.authorityReleased;
   static Future<ClientPrivateStorage> open({
     required Directory root,
     required List<String> proxyCommand,
@@ -101,6 +92,7 @@ final class ClientPrivateStorage {
     NarrationResourceGate narrationResourceGate =
         const UnavailableNarrationResourceGate(),
     NarrationWorker? narrationWorker,
+    NarrationNotStartedVerifier? notStartedVerifier,
   }) async {
     // Reject a misrouted dependency before acquiring a lock or creating Stores.
     if (androidImportCache != null &&
@@ -162,6 +154,7 @@ final class ClientPrivateStorage {
           materials: materials,
           narrationResourceGate: narrationResourceGate,
           narrationWorker: narrationWorker,
+          notStartedVerifier: notStartedVerifier,
         ),
       );
       attempt.retain(ClientStartupRef.learning, learning);
@@ -334,105 +327,38 @@ final class ClientPrivateStorage {
     }
   }
 
-  Future<void> drainWriters() {
-    if (_draining != null) return _draining!;
-    final done = Completer<void>();
-    _draining = done.future;
-    done.future.ignore();
-    Future<void>.sync(() async {
-      retire();
-      var failed = false;
-      Future<void> settle(FutureOr<void> Function() action) =>
-          Future<void>.sync(action).catchError((Object _) {
-            failed = true;
-          });
-      await Future.wait([
-        ..._retirements.map((f) => settle(() => f)),
-        settle(materialImports.close),
-        settle(playableCache.drain),
-        settle(learning.drainNarrationOperations),
-        if (_narrationPreviewCache != null)
-          settle(_narrationPreviewCache!.drain),
-        settle(() async {
-          await settle(
-            agentBridge.close,
-          ); // B settles all accepted futures even on error.
-          if (mediaIngest != null) await settle(mediaIngest!.close);
-        }),
-      ]);
-      if (failed) {
-        throw const ClientStorageException(
-          ClientStorageErrorCode.shutdownUnconfirmed,
-        );
-      }
-      _drainSuccess = true;
-    }).then(done.complete, onError: done.completeError);
-    return done.future;
+  Future<void> _drainOtherWriters() async {
+    var failed = false;
+    Future<void> settle(FutureOr<void> Function() action) =>
+        Future<void>.sync(action).catchError((Object _) {
+          failed = true;
+        });
+    await Future.wait([
+      ..._retirements.map((f) => settle(() => f)),
+      settle(materialImports.close),
+      settle(playableCache.drain),
+      if (_narrationPreviewCache != null) settle(_narrationPreviewCache!.drain),
+      settle(() async {
+        await settle(agentBridge.close);
+        if (mediaIngest != null) await settle(mediaIngest!.close);
+      }),
+    ]);
+    if (failed)
+      throw const ClientStorageException(
+        ClientStorageErrorCode.shutdownUnconfirmed,
+      );
   }
 
-  Future<void> closeLearning() {
-    if (_learningClosing != null) return _learningClosing!;
-    if (!_drainSuccess) {
-      return Future.error(
-        const ClientStorageException(ClientStorageErrorCode.notDrained),
-      );
-    }
-    final done = Completer<void>();
-    _learningClosing = done.future;
-    done.future.ignore();
-    Future<void>.sync(learning.close).then((_) {
-      _learningClosed = true;
-      done.complete();
-    }, onError: done.completeError);
-    return done.future;
-  }
-
-  Future<void> closeMaterials() {
-    if (_materialsClosing != null) return _materialsClosing!;
-    if (!_drainSuccess || !_learningClosed) {
-      return Future.error(
-        const ClientStorageException(ClientStorageErrorCode.learningNotClosed),
-      );
-    }
-    final done = Completer<void>();
-    _materialsClosing = done.future;
-    done.future.ignore();
-    Future<void>.sync(materials.close).then((_) {
-      _materialsClosed = true;
-      done.complete();
-    }, onError: done.completeError);
-    return done.future;
-  }
-
-  Future<void> releaseAuthority() {
-    if (_authorityReleasing != null) return _authorityReleasing!;
-    if (!_drainSuccess || !_learningClosed || !_materialsClosed) {
-      return Future.error(
-        const ClientStorageException(ClientStorageErrorCode.storesNotClosed),
-      );
-    }
-    final done = Completer<void>();
-    _authorityReleasing = done.future;
-    done.future.ignore();
-    Future<void>.sync(
-      () => _lease != null ? _lease.close() : rootLock.release(),
-    ).then((_) {
-      _authorityReleased = true;
-      done.complete();
-    }, onError: done.completeError);
-    return done.future;
-  }
-
-  Future<void> closeStoresAndAuthority() {
-    if (!_drainSuccess) {
-      return Future.error(
-        const ClientStorageException(ClientStorageErrorCode.notDrained),
-      );
-    }
-    return _closing ??= () async {
-      await closeLearning();
-      await closeMaterials();
-      await releaseAuthority();
-    }();
-  }
+  Future<void> drainWriters() => _lifecycle.drainWriters();
+  Future<NarrationDrainReport> drainWritersWithReport({
+    NarrationFailureCloseIntent? failureCloseIntent,
+  }) =>
+      _lifecycle.drainWritersWithReport(failureCloseIntent: failureCloseIntent);
+  Future<void> closeLearning() => _lifecycle.closeLearning();
+  Future<void> closeMaterials() => _lifecycle.closeMaterials();
+  Future<void> releaseAuthority() => _lifecycle.releaseAuthority();
+  Future<void> closeStoresAndAuthority() =>
+      _lifecycle.closeStoresAndAuthority();
+  Future<NarrationStoreCloseReceipt> closeStoresAndAuthorityWithReport() =>
+      _lifecycle.closeStoresAndAuthorityWithReport();
 }

@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:material_core/material_core.dart';
 
-import '../lib/learning_core.dart';
+import 'package:learning_core/learning_core.dart';
 import 'wav_fixture.dart';
 
 void check(bool condition, String message) {
@@ -174,7 +174,11 @@ final class Lab {
   final MaterialVersion source;
   final String candidateId;
   Object? expectedCloseError;
-  static Future<Lab> open({bool mediaCandidate = false}) async {
+  static Future<Lab> open({
+    bool mediaCandidate = false,
+    NarrationWorker? worker,
+    NarrationNotStartedVerifier? verifier,
+  }) async {
     final root = await Directory.systemTemp.createTemp('shiyu-narration-qa-');
     final real = await FileMaterialStore.open(
       root: Directory('${root.path}/materials'),
@@ -194,6 +198,8 @@ final class Lab {
       root: learningRoot,
       materials: materials,
       narrationResourceGate: SyntheticAvailableGate(source),
+      narrationWorker: worker,
+      notStartedVerifier: verifier,
     );
     const sender = CandidateSender(
       integrationId: 'synthetic-only',

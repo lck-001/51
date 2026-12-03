@@ -902,7 +902,12 @@ extension _FileLearningNarrationResults on FileLearningStore {
             run == null)
           bad();
         final terminal = op['terminalEvidence'];
-        if (terminal != null) {
+        if (terminal is Map && terminal['kind'] == 'notStarted') {
+          if (!this._notStartedRecordProven(value, op, terminal) ||
+              intents.containsKey(op['id']) ||
+              receipts.containsKey(op['id']))
+            bad();
+        } else if (terminal != null) {
           final voice = NarrationCodec.decode(
             NarrationPayloadKind.voiceConfig,
             op['voiceConfig'],

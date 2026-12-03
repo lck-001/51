@@ -1,12 +1,20 @@
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:convert';
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart' as recovery_hashes;
+import 'package:learning_core/learning_core.dart';
+
+import 'narration_physical_authority_machine.dart' as recovery;
 
 import 'package:ffi/ffi.dart';
 
 import 'contracts.dart';
 import 'root_lock.dart';
 import 'windows_privacy.dart';
+part 'windows_narration_recovery_native.dart';
 
 Never _unsafe() => throw const AgentBridgeException(
   AgentBridgeErrorCode.privateStorageUnavailable,
@@ -82,9 +90,11 @@ final class _Pin {
   final Pointer<Void> handle;
   final String path;
   final _Identity identity;
-  bool closed = false;
+  bool closed = false, closeEntered = false;
   void close() {
     if (closed) return;
+    if (closeEntered) _unsafe();
+    closeEntered = true;
     if (_win.close(handle) == 0) _unsafe();
     closed = true;
   }
@@ -99,6 +109,29 @@ final class _Pin {
       fresh.close();
     }
   }
+}
+
+final List<_Pin> _retainedBootstrapPins = [];
+final List<Object> _retainedBootstrapNativeHandles = [];
+final List<WindowsPrivateRootOpenRetainedFailure> _retainedRootOpenFailures =
+    [];
+
+final class WindowsPrivateRootOpenRetainedFailure implements Exception {
+  WindowsPrivateRootOpenRetainedFailure._(
+    this.originalError,
+    this.originalStack,
+    this._parent,
+    this._root,
+    this._lock,
+    this._children,
+  );
+  final Object originalError;
+  final StackTrace originalStack;
+  final _Pin? _parent, _root;
+  final LearningRootLock? _lock;
+  final Map<String, _Pin> _children;
+  bool? get g1KnownHeld =>
+      _lock?.isHeld; // null is unknown, never proof of absence
 }
 
 final _win = _WindowsRootApi();
@@ -298,15 +331,18 @@ final class _WindowsRootApi {
         nullptr,
       );
       if (invalid(handle)) _unsafe();
+      _retainedBootstrapNativeHandles.add(handle);
       try {
         final value = identity(handle);
         if (value.attributes & 0x400 != 0 ||
             (value.attributes & 0x10 != 0) != directory ||
             (!directory && value.links != 1))
           _unsafe();
-        return _Pin(handle, canonical(handle), value);
+        final pin = _Pin(handle, canonical(handle), value);
+        _retainedBootstrapPins.add(pin);
+        return pin;
       } catch (_) {
-        close(handle);
+        // A validation/open unknown does not authorize a blind close/retry.
         rethrow;
       }
     });
@@ -557,28 +593,19 @@ final class WindowsPrivateAppRoot {
         await _verifyMarker(root.path);
       }
       return lease;
-    } catch (error) {
-      var releaseSafe = true;
-      try {
-        await lock?.release();
-      } catch (_) {
-        releaseSafe = false;
-      }
-      if (releaseSafe) {
-        for (final child in children.values.toList().reversed) {
-          try {
-            child.close();
-          } catch (_) {}
-        }
-        try {
-          root?.close();
-        } catch (_) {}
-        try {
-          parent?.close();
-        } catch (_) {}
-      }
-      if (error is AgentBridgeException) rethrow;
-      _unsafe();
+    } catch (error, stack) {
+      final failure = WindowsPrivateRootOpenRetainedFailure._(
+        error,
+        stack,
+        parent,
+        root,
+        lock,
+        Map.unmodifiable(children),
+      );
+      _retainedRootOpenFailures.add(failure);
+      // No G1 release before unknown directory pins, and no unobserved cleanup.
+      // The outer owner must retain this carrier/resident process for review.
+      throw failure;
     }
   }
 
@@ -610,6 +637,8 @@ final class WindowsPrivateAppRootLease {
   final LearningRootLock rootLock;
   Future<void>? _closing;
   bool _closed = false;
+  final List<recovery.NarrationPhysicalAuthorityMachine> _recoveryAuthorities =
+      [];
   Directory get root => Directory(_root.path);
   Directory childDirectory(String name) {
     if (_closed || !_children.contains(name)) _unsafe();
@@ -707,17 +736,18 @@ final class WindowsPrivateAppRootLease {
 
   Future<void> close() {
     if (_closing != null) return _closing!;
-    return _closing = () async {
-      await rootLock.release();
-      Object? first;
-      for (final pin in [..._pins.values.toList().reversed, _root, _parent]) {
-        try {
-          pin.close();
-        } catch (error) {
-          first ??= error;
-        }
+    for (final authority in _recoveryAuthorities) {
+      try {
+        authority.prepareRootRelease();
+      } catch (e, s) {
+        return Future.error(e, s);
       }
-      if (first != null) _unsafe();
+    }
+    return _closing = () async {
+      await recovery.closeRecoveryRootPinsBeforeG1([
+        for (final pin in [..._pins.values.toList().reversed, _root, _parent])
+          pin.close,
+      ], rootLock.release);
       _closed = true;
     }();
   }

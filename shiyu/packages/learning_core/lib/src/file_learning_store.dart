@@ -17,6 +17,8 @@ part 'file_learning_narration_validation.dart';
 part 'file_learning_narration.dart';
 part 'file_learning_narration_results.dart';
 part 'file_learning_narration_review.dart';
+part 'file_learning_narration_reconcile.dart';
+part 'file_learning_narration_restricted_recovery.dart';
 
 /// File-backed single-writer experiment; never opens a player or calls AI.
 final class FileLearningStore
@@ -30,6 +32,29 @@ final class FileLearningStore
     this._materials,
     this._narrationResourceGate,
     this._narrationWorker,
+    this._notStartedVerifier,
+  );
+  static bool isRestrictedRecoveryCloseCurrent(
+    NarrationRestrictedRecovery recovery,
+    NarrationRestrictedRecoveryClose receipt,
+  ) =>
+      recovery is _RestrictedNarrationRecovery &&
+      recovery._closed &&
+      !recovery._uncertain &&
+      identical(recovery._knownCloseReceipt, receipt) &&
+      recovery._store._closed;
+  static Future<NarrationRestrictedRecovery> openRestrictedNarrationRecovery({
+    required Directory root,
+    required MaterialStore materials,
+    required NarrationRestrictedRecoveryAuthority authority,
+    required NarrationNotStartedVerifier verifier,
+    required NarrationRecoveryTarget target,
+  }) => _openRestrictedNarrationRecovery(
+    root,
+    materials,
+    authority,
+    verifier,
+    target,
   );
   static Future<FileLearningStore> open({
     required Directory root,
@@ -37,12 +62,14 @@ final class FileLearningStore
     NarrationResourceGate narrationResourceGate =
         const UnavailableNarrationResourceGate(),
     NarrationWorker? narrationWorker,
+    NarrationNotStartedVerifier? notStartedVerifier,
   }) async {
     final store = FileLearningStore._(
       root.absolute,
       materials,
       narrationResourceGate,
       narrationWorker,
+      notStartedVerifier,
     );
     try {
       await store._load();
@@ -58,6 +85,7 @@ final class FileLearningStore
   final MaterialStore _materials;
   final NarrationResourceGate _narrationResourceGate;
   final NarrationWorker? _narrationWorker;
+  final NarrationNotStartedVerifier? _notStartedVerifier;
   final Map<String, Completer<void>> _narrationStops = {};
   String? _activeNarrationWorker;
   final Map<String, List<Object>> _narrationUnknownOutputs = {};
@@ -65,6 +93,8 @@ final class FileLearningStore
   late Map<String, dynamic> _data;
   late LearningRecoveryReport _report;
   Future<void> _tail = Future<void>.value();
+  int _queueGeneration = 0;
+  _NarrationStoreCloseReceipt? _settledCloseReceipt;
   bool _closed = false, _writeBlocked = false;
   String? _hold;
   LearningPlaybackSession? _active;
@@ -110,6 +140,35 @@ final class FileLearningStore
   }) => this._cancelNarration(operationId, expectedOperationRevision);
   void retireNarrationAdmission() => this._retireNarration();
   Future<void> drainNarrationOperations() => this._drainNarration();
+  Future<NarrationClosePermit> prepareNarrationFailureClose(
+    NarrationFailureCloseIntent intent,
+  ) => this._prepareNarrationFailureClose(intent);
+  Future<NarrationClosePermit> prepareNarrationClose() =>
+      this._prepareNarrationClose();
+  Future<NarrationStoreCloseReceipt> closeWithNarrationReport(
+    NarrationClosePermit permit,
+  ) => this._closeWithNarrationReport(permit);
+  bool isNarrationCloseReceiptCurrent(NarrationStoreCloseReceipt receipt) =>
+      receipt is _NarrationStoreCloseReceipt &&
+      identical(receipt, _settledCloseReceipt) &&
+      identical(receipt.issuer, this) &&
+      _closed &&
+      receipt.sequence == _data['sequence'] &&
+      receipt.generation == _queueGeneration;
+  Future<NarrationDrainReport> readNarrationDrainReport() =>
+      _run(() async => this._notStartedDrainReport());
+  Future<NarrationOperationView> reconcileNarrationNotStarted({
+    required String operationId,
+    required int expectedOperationRevision,
+    required int expectedCurrentFence,
+    required NarrationNotStartedEvidence evidence,
+  }) => this._reconcileNarrationNotStarted(
+    operationId,
+    expectedOperationRevision,
+    expectedCurrentFence,
+    evidence,
+  );
+
   Future<CandidateNarrationProjection> readCandidateNarration(
     String candidateId,
   ) => this._admittedNarrationRead(
@@ -201,6 +260,7 @@ final class FileLearningStore
     _tail = _tail.then((_) async {
       try {
         if (_closed) _fail(LearningErrorCode.closed);
+        _queueGeneration++;
         result.complete(await body());
       } catch (e, st) {
         result.completeError(e, st);
@@ -886,8 +946,15 @@ final class FileLearningStore
     _report = LearningRecoveryReport(status, issues.toSet());
   }
 
-  Future<void> _commit(Map<String, dynamic> next) async {
-    _writable();
+  Future<void> _commit(
+    Map<String, dynamic> next, {
+    _OwnedNarrationRecoveryPermit? recovery,
+  }) async {
+    if (recovery == null) {
+      _writable();
+    } else {
+      this._requireRestrictedPermit(recovery, commit: true);
+    }
     next['sequence'] = (_data['sequence'] as int) + 1;
     try {
       _validate(next);
@@ -899,9 +966,11 @@ final class FileLearningStore
       await _replace(_file('learning.json'), next);
       _data = next;
       this._signalRevokedRuns();
-    } catch (_) {
+    } catch (error, stack) {
+      if (recovery != null)
+        recovery.owner._errors.add(AsyncError(error, stack));
       _writeBlocked = true;
-      await _persistHold('authority_unavailable');
+      if (recovery == null) await _persistHold('authority_unavailable');
       _report = LearningRecoveryReport(LearningRecoveryStatus.degraded, [
         ..._report.issues,
         'pending_write',

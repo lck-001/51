@@ -13,6 +13,7 @@ final class LoopbackPublicNarrationWorker implements NarrationWorker {
   LoopbackPublicNarrationWorker({
     required this.endpoint,
     required String capability,
+    this.notStartedEvidenceFactory,
   }) : _capability = capability {
     if (endpoint.scheme != 'http' ||
         endpoint.host != '127.0.0.1' ||
@@ -25,6 +26,7 @@ final class LoopbackPublicNarrationWorker implements NarrationWorker {
       throw ArgumentError('exact_loopback_runtime_endpoint_required');
     }
   }
+  final NarrationNotStartedEvidenceFactory? notStartedEvidenceFactory;
   final Uri endpoint;
   final String _capability;
   bool _busy = false;
@@ -37,7 +39,11 @@ final class LoopbackPublicNarrationWorker implements NarrationWorker {
   }) async {
     if (_busy) throw StateError('narration_worker_busy');
     _busy = true;
-    var stopped = false, sent = false, terminal = false;
+    var stopped = false,
+        sent = false,
+        terminal = false,
+        clientCloseEntered = false,
+        clientClosed = false;
     stopRequested.then((_) => stopped = true).ignore();
     final client = HttpClient()..findProxy = (_) => 'DIRECT';
     HttpClientRequest? request;
@@ -116,7 +122,8 @@ final class LoopbackPublicNarrationWorker implements NarrationWorker {
           response.headers.contentType?.mimeType != 'application/json') {
         throw StateError('narration_broker_invalid_response');
       }
-      final decoded = jsonDecode(utf8.decode(captured.takeBytes()));
+      final responseBytes = captured.takeBytes();
+      final decoded = jsonDecode(utf8.decode(responseBytes));
       if (decoded is! Map<String, dynamic> ||
           decoded['runId'] != input.runId ||
           decoded['requestSha256'] != requestHash) {
@@ -129,6 +136,25 @@ final class LoopbackPublicNarrationWorker implements NarrationWorker {
           decoded['notStarted'] == true &&
           response.statusCode == HttpStatus.conflict) {
         terminal = true;
+        final factory = notStartedEvidenceFactory;
+        if (factory != null) {
+          // The response is fully drained above. Close this original client
+          // before asking an owner to attest transport settlement; never make
+          // the factory wait on the finally block of its own pending Future.
+          clientCloseEntered = true;
+          client.close(force: false);
+          clientClosed = true;
+          final evidence = await factory.attest(
+            input: input,
+            requestSha256: requestHash,
+            responseSha256: sha256.convert(responseBytes).toString(),
+          );
+          if (!identical(evidence.input, input) ||
+              evidence.requestSha256 != requestHash) {
+            throw StateError('not_started_factory_wrong_original_dispatch');
+          }
+          throw NarrationNotStarted(evidence);
+        }
         throw StateError('narration_broker_rejected_before_start');
       }
       const keys = {
@@ -198,7 +224,7 @@ final class LoopbackPublicNarrationWorker implements NarrationWorker {
         ),
       );
     } catch (error, stack) {
-      if (sent && !terminal) {
+      if (sent && (!terminal || (clientCloseEntered && !clientClosed))) {
         final unknown = _UnknownBrokerRun(
           client,
           request,
@@ -217,7 +243,11 @@ final class LoopbackPublicNarrationWorker implements NarrationWorker {
         request.done.ignore();
         request.abort();
       }
-      client.close(force: false);
+      if (!clientCloseEntered) {
+        clientCloseEntered = true;
+        client.close(force: false);
+        clientClosed = true;
+      }
       _busy = false;
     }
   }

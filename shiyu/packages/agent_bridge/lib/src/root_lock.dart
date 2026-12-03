@@ -11,9 +11,10 @@ final class LearningRootLock {
   final Directory rootDirectory;
   final File _file;
   final RandomAccessFile _handle;
-  bool _released = false, _unlocked = false;
-  bool get isHeld => !_released && !_unlocked;
+  bool _released = false, _unlocked = false, _releaseEntered = false;
+  bool get isHeld => !_released && !_unlocked && !_releaseEntered;
   static final _held = <LearningRootLock>[];
+  static final _retainedAcquireAttempts = <_RootAcquireAttempt>[];
   static Future<void> _acquireTail = Future<void>.value();
 
   static Future<LearningRootLock> acquire(Directory root) {
@@ -62,7 +63,13 @@ final class LearningRootLock {
 
   static Future<LearningRootLock> _acquire(Directory requested) async {
     final root = requested.absolute;
+    if (_retainedAcquireAttempts.any(
+      (a) => !a.knownHandedOff && _key(a.root.path) == _key(root.path),
+    ))
+      throw const AgentBridgeException(AgentBridgeErrorCode.rootUnavailable);
     await _sameProcessGuard(root);
+    final attempt = _RootAcquireAttempt(root);
+    _retainedAcquireAttempts.add(attempt);
     try {
       if (!await root.exists()) await root.create(recursive: true);
       final canonical = Directory(
@@ -86,14 +93,13 @@ final class LearningRootLock {
       }
       if (Platform.isWindows) WindowsPrivacy.instance.rejectReparse(file.path);
       final handle = await file.open(mode: FileMode.append);
-      try {
-        await handle.lock(FileLock.exclusive, 0, 1);
-      } catch (_) {
-        await handle.close();
-        throw const AgentBridgeException(AgentBridgeErrorCode.rootBusy);
-      }
+      attempt.handle = handle;
+      attempt.lockEntered = true;
+      await handle.lock(FileLock.exclusive, 0, 1);
+      attempt.lockReturned = true;
       final lock = LearningRootLock._(canonical, file, handle);
       _held.add(lock);
+      attempt.knownHandedOff = true;
       return lock;
     } on AgentBridgeException {
       rethrow;
@@ -106,16 +112,26 @@ final class LearningRootLock {
   /// and both app-owned stores are closed. The sentinel is never unlinked.
   Future<void> release() async {
     if (_released) return;
+    if (_releaseEntered)
+      throw const AgentBridgeException(AgentBridgeErrorCode.rootUnavailable);
+    _releaseEntered = true;
     try {
-      if (!_unlocked) {
-        await _handle.unlock(0, 1);
-        _unlocked = true;
-      }
+      // Closing this ORIGINAL locked file releases its lock. Do not first
+      // unlock and then pretend a subsequent unknown close kept G1 held.
       await _handle.close();
       _released = true;
       _held.remove(this);
     } catch (_) {
+      // Original handle/object remains in _held and its acquire attempt; never
+      // repeat an ambiguous close. isHeld is not a physical-lock proof.
       throw const AgentBridgeException(AgentBridgeErrorCode.rootUnavailable);
     }
   }
+}
+
+final class _RootAcquireAttempt {
+  _RootAcquireAttempt(this.root);
+  final Directory root;
+  RandomAccessFile? handle;
+  bool lockEntered = false, lockReturned = false, knownHandedOff = false;
 }
