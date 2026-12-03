@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+from public_fixture_policy import is_reviewed_public_fixture
 
 args = argparse.ArgumentParser()
 args.add_argument('--write-manifest', action='store_true')
@@ -37,13 +38,15 @@ for name in names:
     size = int(header[2]); data = raw[end+1:end+1+size]; offset = end+size+2
     relative = name[len(prefix):]
     path = Path(relative)
+    reviewed_public_fixture = is_reviewed_public_fixture(relative, data)
     if (any(part in blocked or '.render' in part for part in path.parts)
         or relative.endswith('.local.json') or path.name in {'local.properties','.flutter-plugins-dependencies'}
-        or path.suffix.lower() in {'.apk','.aab','.zip','.m4a','.wav','.mp3','.mp4','.keystore','.jks','.pem','.key','.exe','.dll','.so'}):
+        or (path.suffix.lower() in {'.apk','.aab','.zip','.m4a','.wav','.mp3','.mp4','.keystore','.jks','.pem','.key','.exe','.dll','.so'}
+            and not reviewed_public_fixture)):
         issues.append({'file':relative,'kind':'private_or_generated_path'})
     if size > 20 * 1024**2:
         issues.append({'file':relative,'kind':'unexpected_large_blob'})
-    if path.suffix.lower() not in {'.png','.ico','.jar'}:
+    if path.suffix.lower() not in {'.png','.ico','.jar'} and not reviewed_public_fixture:
         try: text = data.decode('utf-8-sig')
         except UnicodeError:
             issues.append({'file':relative,'kind':'unreviewed_binary'}); continue

@@ -57,6 +57,12 @@
       "sha256": "df0e3888fc9f146fc1bc76fab06bc37ecd67954aff93fdbc6b422050dfe855e7"
     },
     {
+      "path": "docs/demos/public-demo.md",
+      "gitBlob": "49169342c2ca50ed98952c017fa46c9741c7decc",
+      "sizeBytes": 3283,
+      "sha256": "59cac5b039c1bbd7cd2da18c741bc09979b5d19586d1f4ca111be95559f01e9c"
+    },
+    {
       "path": "docs/reviews/B2A-material-registration-results.md",
       "gitBlob": "d0c956181d451418950ff11d12668d26a96936c8",
       "sizeBytes": 4075,
@@ -688,9 +694,9 @@
     },
     {
       "path": "packages/client_shell/lib/client_shell.dart",
-      "gitBlob": "dbc22bcc648ed5bf76596b02f5a755b48d207866",
-      "sizeBytes": 93307,
-      "sha256": "e03372b48d28c45f34ae00bc2781778acbd5c821d66072e3200e4a0509736ddd"
+      "gitBlob": "482db69c6e05b1a3b8ef000bfced02c7c009228c",
+      "sizeBytes": 98844,
+      "sha256": "0b469364becf97394a5416dad2bf453902100525c2c136e6b5cb4997b2e2d033"
     },
     {
       "path": "packages/client_shell/lib/narration_review_port.dart",
@@ -706,9 +712,9 @@
     },
     {
       "path": "packages/client_shell/lib/src/candidate_review_sheet.dart",
-      "gitBlob": "4429d76af67340ca56a75d9b97472f2345952618",
-      "sizeBytes": 38335,
-      "sha256": "9ff65213f0deab07c939c5abdb19150080a0dedd9ab30ba2dfaef4fef6f385da"
+      "gitBlob": "4916e26fd20392a20fedc0afc1237ad4e00d92b0",
+      "sizeBytes": 39213,
+      "sha256": "fec9f81a8a44203777c234809bf30a793bb11020783af4a2c2cf66772a67bfc4"
     },
     {
       "path": "packages/client_shell/lib/src/editor_action_visibility.dart",
@@ -727,6 +733,12 @@
       "gitBlob": "d4b364c6414e2519fe1cfc2d65341059c7a17c1b",
       "sizeBytes": 557,
       "sha256": "628e091b045e750e49ec5bbe7c17f65deeb23166163e4b5dc4d302d0a61e3066"
+    },
+    {
+      "path": "packages/client_shell/test/candidate_dialog_semantics_test.dart",
+      "gitBlob": "e334005b92c2f90ef07ac88ac37217f8e0b36cc0",
+      "sizeBytes": 3540,
+      "sha256": "71b35782b9bd7af748cae0794814db83af03b83ea2d74dbcedd812c18e80407a"
     },
     {
       "path": "packages/client_shell/test/candidate_media_flow_test.dart",
@@ -772,9 +784,9 @@
     },
     {
       "path": "packages/client_shell/test/editor_action_visibility_test.dart",
-      "gitBlob": "b0471b1e00d9d1b20ea3c5a009971a0d06d00188",
-      "sizeBytes": 10286,
-      "sha256": "2e60c7cdb88e40322169f548e67e520adeedbdc21ee2185949772ce299c8b4fa"
+      "gitBlob": "86ea61971c60d56c5730e741b201f7efc9dc203e",
+      "sizeBytes": 16741,
+      "sha256": "1010ef2510157f023ed229b09a4ddbc8373db5f905e17aa37acaf89af02785fb"
     },
     {
       "path": "packages/client_shell/test/editor_back_entry_test.dart",
@@ -784,15 +796,15 @@
     },
     {
       "path": "packages/client_shell/test/editor_keyboard_traversal_test.dart",
-      "gitBlob": "ec4525a42e65aa3cb8e4b2c5b754784344db40f1",
-      "sizeBytes": 9485,
-      "sha256": "37a5536591028363cfea88675e9d9d5e987d4c313f791152bdbffa4ed12ba9b1"
+      "gitBlob": "b13b6f59e8ba5842d5dec75dc756f225f75215ae",
+      "sizeBytes": 10261,
+      "sha256": "3fc4495742fbcc7a50d93c5f8f0ce5ee28302ad6342420cdccd891799c398a35"
     },
     {
       "path": "packages/client_shell/test/g2_render_test.dart",
-      "gitBlob": "50907384f342cec6b37074b5a8c7e35dbf0cbab2",
-      "sizeBytes": 16825,
-      "sha256": "96c872fc76ea166c0a02e357f5cfc301d0e11b9e13a5e3bebcb3f19b12b141b7"
+      "gitBlob": "f2f7f8324db7e7437d61833aec346503546b2f15",
+      "sizeBytes": 17479,
+      "sha256": "9bc1a664910b91d3d13013373eee84937b6f001f59827d245dcb145bae01f311"
     },
     {
       "path": "packages/client_shell/test/material_import_test.dart",
@@ -807,6 +819,12 @@
       "sha256": "63ecf3092393a752b0e86a6314665424f9b099ddfe4c2c9c21e79ab1218b5ffc"
     },
     {
+      "path": "packages/client_shell/test/reader_candidate_overlay_test.dart",
+      "gitBlob": "3632e4097f188e4f1b41976a3e43d1adcb521825",
+      "sizeBytes": 8716,
+      "sha256": "c4eb26aee7acac8acbdfd15325371c5a2a930b32e173a555f682acc6fc272cba"
+    },
+    {
       "path": "packages/client_shell/test/reader_position_test.dart",
       "gitBlob": "425976ba9942a6b8f52b62663621f8ccf7c9bbb6",
       "sizeBytes": 10417,
@@ -817,6 +835,12 @@
       "gitBlob": "05d11f12fda6680cf38ef20aee5781bee8dd2b6a",
       "sizeBytes": 10423,
       "sha256": "d09ab1cdf4a7a12dd0efeca6e9da5b8eca2480156e109b19da1859090d363ac0"
+    },
+    {
+      "path": "packages/client_shell/test/reader_viewport_regression_test.dart",
+      "gitBlob": "0866edaeb1619f1d4d10aed97aef5c1dcc8e7400",
+      "sizeBytes": 18223,
+      "sha256": "d66d25d3cd1183216360a1e9e5b1088fe96b9b0047ec97b5c2d0aa29b3c0cede"
     },
     {
       "path": "packages/client_shell/test/readonly_learning_test.dart",
@@ -2584,15 +2608,27 @@
     },
     {
       "path": "tools/check_public_tree.py",
-      "gitBlob": "0739b4589dfd9015e16a2ab6dbf8203a9892dd53",
-      "sizeBytes": 3678,
-      "sha256": "45f6119df30ecf61c8579657adcef14491ce311af048b93b0d68315cf9753d09"
+      "gitBlob": "56daad9d8f2a8e727620af046dff7f83492f9ebf",
+      "sizeBytes": 3890,
+      "sha256": "d4a62f619bacc4b874b46ab667363de7edd2359e9f35fe284dc114548a4ab9ca"
     },
     {
       "path": "tools/download_verified_artifacts.py",
       "gitBlob": "047caab6fb42605e4b6b1f867a1ca9c12217efa5",
       "sizeBytes": 5469,
       "sha256": "72c60f9db5306cb4818436e87fe1f67cf11174e2d283bfca13d794546b47a49a"
+    },
+    {
+      "path": "tools/public_fixture_policy.py",
+      "gitBlob": "18132005fe265a20973738624fd0e06847fa6bc1",
+      "sizeBytes": 514,
+      "sha256": "8357e18b5036a4bdf38b22f50199393be5d566a631a7639620e89594d701ebce"
+    },
+    {
+      "path": "tools/test_public_fixture_policy.py",
+      "gitBlob": "89782f05f5f4475eb88521300e6b9e54a8ac045b",
+      "sizeBytes": 1530,
+      "sha256": "3c6892267715bf4ee14b23ff77838e774c33bb206db99fee93b5220f9232345e"
     },
     {
       "path": "validation/local-01/README.md",
@@ -3093,6 +3129,36 @@
       "sha256": "fd28aa10f4f4f4d8adb544e83b8c7c80b27fb4425044f951f6a5434d01d0b8bb"
     },
     {
+      "path": "validation/playback-01/demo/README.md",
+      "gitBlob": "abd62056adb865270b67ef7c055a461621628f8b",
+      "sizeBytes": 2446,
+      "sha256": "205ae0355ff77cea156af1d5046cb11521828f36049a0789e8b1c8685a6d4a6e"
+    },
+    {
+      "path": "validation/playback-01/demo/android-public-demo-only.patch",
+      "gitBlob": "ab8a359b2705008a910713bd8d8d4cc10d9a1513",
+      "sizeBytes": 994,
+      "sha256": "9494cdd0b1bbe42fc20ff832a1a0023b468c92d918c0caeaff559936615d2f77"
+    },
+    {
+      "path": "validation/playback-01/examples/public-example.manifest.json",
+      "gitBlob": "78d048c5fbdfe33c2cf304b664d0130d30c4de1a",
+      "sizeBytes": 642,
+      "sha256": "634e55edb2e7dc45db6c058fc504dbac9b88285edb37090622e7c3d27c99f09e"
+    },
+    {
+      "path": "validation/playback-01/examples/public-example.wav",
+      "gitBlob": "f9dee8e59d1424fabc7695a8b20f35dbadd3567d",
+      "sizeBytes": 88204,
+      "sha256": "ef6c5267ac9d2a3dfc1d1074fe06afcdb72300748c4abddbc118f304f403b44c"
+    },
+    {
+      "path": "validation/playback-01/lib/android_public_demo_audio.dart",
+      "gitBlob": "cba906298acfdfa4785a815b2a220de388206812",
+      "sizeBytes": 122749,
+      "sha256": "424ff583b43ec7900e938a344d71cc5934391ab9646cd3984c76a7792bf909f1"
+    },
+    {
       "path": "validation/playback-01/lib/audio_material_store.dart",
       "gitBlob": "91d616e79e700b55ee7734d49a859f4ede264e15",
       "sizeBytes": 2363,
@@ -3112,9 +3178,9 @@
     },
     {
       "path": "validation/playback-01/lib/client_application.dart",
-      "gitBlob": "a42c3e32545ddaa62d7b8a43a9a068a1a6ee2c62",
-      "sizeBytes": 18081,
-      "sha256": "475a681092bdd665bbf2100f3b7fe9e9b271c9ea223869446acbbe087eb3c564"
+      "gitBlob": "8266dd19b9575000c1525c061b480074dfdb52e2",
+      "sizeBytes": 18844,
+      "sha256": "a2c6608ff6db86b7fe774fb5570934a0990b141e97a0fc9e5cbc1b3c2b810cb5"
     },
     {
       "path": "validation/playback-01/lib/client_background_regression.dart",
@@ -3135,10 +3201,16 @@
       "sha256": "9181f6c3118a85854c85e785d170d678d9eae141cd3584b32c3f47fafa284bcb"
     },
     {
+      "path": "validation/playback-01/lib/client_demo_main.dart",
+      "gitBlob": "c78a78a7b99df745df310b19bde9e7a70c56ac94",
+      "sizeBytes": 2577,
+      "sha256": "0db0f8d8d717a76268fc7dacbd9791916b2efa9aee41cfc4c9300212fc0c1746"
+    },
+    {
       "path": "validation/playback-01/lib/client_main.dart",
-      "gitBlob": "29a46ac62cbb92f4cde688e3b7d48fc454267774",
-      "sizeBytes": 5257,
-      "sha256": "51e2e4d993540affe6a2b8d0ae08057e0d15c43a554d8d9251c0798df8f0c589"
+      "gitBlob": "600527ac17d3f1bbd8ef8585059538924b538f28",
+      "sizeBytes": 6433,
+      "sha256": "165f633304b784fedbd4fa245785d30cab23ba7321b3efec001fc4d95596b712"
     },
     {
       "path": "validation/playback-01/lib/client_material_import.dart",
@@ -3151,6 +3223,18 @@
       "gitBlob": "589bdbf12b2f0fd9fd98f9c7bf958b492c9fd016",
       "sizeBytes": 13943,
       "sha256": "451f22889b501886ef4ecc72abcd7a4161dcbd24edc683776f064a0f85656631"
+    },
+    {
+      "path": "validation/playback-01/lib/client_n3_public_narration_dependencies.dart",
+      "gitBlob": "394d610d52e6af31d281e32af9337c217dee45c9",
+      "sizeBytes": 1233,
+      "sha256": "a9104563e970a484af34dff4c8e45c3b847e0aa39b7b039b1870acc24b803c1a"
+    },
+    {
+      "path": "validation/playback-01/lib/client_n3_public_narration_scope.dart",
+      "gitBlob": "1a065a5599fb804be61e303bc12908b956335a30",
+      "sizeBytes": 7501,
+      "sha256": "212b8563c2803edce183f0d6f95d43e5efaf18ba42bf8758a57e3dac71ee3fd2"
     },
     {
       "path": "validation/playback-01/lib/client_narration_dependencies.dart",
@@ -3189,6 +3273,12 @@
       "sha256": "6a5805d9dca2708b91f0e34a6b7896e2ff31fbb5de5f74b7dffa6b3f13ba4635"
     },
     {
+      "path": "validation/playback-01/lib/client_ui_public_media.dart",
+      "gitBlob": "ff05734ffea426fc41200403188ebbbed7256fd0",
+      "sizeBytes": 5759,
+      "sha256": "db254b545ffbfc615c359d8ba03286e028868d8f872d58558801df4818160b1c"
+    },
+    {
       "path": "validation/playback-01/lib/client_ui_validation_frame.dart",
       "gitBlob": "a2db37673233cdaa28bd71600c87932ff8b080b0",
       "sizeBytes": 3114,
@@ -3196,15 +3286,15 @@
     },
     {
       "path": "validation/playback-01/lib/client_ui_validation_root.dart",
-      "gitBlob": "30da6867162a1e5fa5ba63a3d6ca05bc599f3e81",
-      "sizeBytes": 14396,
-      "sha256": "d4f279a35317f51ad12a4405dab2dd871ddcfd10deaeb20bf6b3aac3b324a98d"
+      "gitBlob": "9343ed1d81bfb61ebf936c701bbe6ac7511cbccf",
+      "sizeBytes": 15124,
+      "sha256": "d06c05cc9775a67afde08798a8a60f60809164d1c85016234ead0f386501a39a"
     },
     {
       "path": "validation/playback-01/lib/client_ui_validation_session.dart",
-      "gitBlob": "d15964056c6e62d97dba7220fb1bab1dfcb13e45",
-      "sizeBytes": 10225,
-      "sha256": "198a1716b024e520e3e138b6c3771fd7245497482ed9b1f84149c67f8ec59fd6"
+      "gitBlob": "37cf76d85366ffe67fc981541cbe19e65edea15e",
+      "sizeBytes": 10488,
+      "sha256": "539b1614102594d88b27f5b03f578b7d35c154afe8b1c1a31d5c3fe83d7f9b32"
     },
     {
       "path": "validation/playback-01/lib/client_ui_wire.dart",
@@ -3238,9 +3328,9 @@
     },
     {
       "path": "validation/playback-01/lib/playback/media_kit_engine.dart",
-      "gitBlob": "b6d581174e1f44f4e9afa7c5ba3d0156d652290a",
-      "sizeBytes": 18495,
-      "sha256": "9685ecaf1b6e39a0e403371ccc639e8dd0186b90e12ae0d65c7c59b030dd5eac"
+      "gitBlob": "a919e209c91f4fede3c4d083b4c9039ccc388f99",
+      "sizeBytes": 21702,
+      "sha256": "8d43b2506fed755f1618c93cc51c26cc7be614a4aeb8ccbe0806bb746329f215"
     },
     {
       "path": "validation/playback-01/lib/playback/playback_host.dart",
@@ -3253,6 +3343,18 @@
       "gitBlob": "cf2a1489c019d6de462c68703e86797d58de61aa",
       "sizeBytes": 21360,
       "sha256": "4115a2b5409401ea32fe57d506850a0253ed5c6088ec3921a7b2239f88dbf1e7"
+    },
+    {
+      "path": "validation/playback-01/lib/public_demo_gate.dart",
+      "gitBlob": "a78b69fb1bcfd345570d6758b498f6337e3cc618",
+      "sizeBytes": 2510,
+      "sha256": "543b6a1b2fa96303a920c42dbc5f32558b0f4966d19499aa89824540d22fa6fb"
+    },
+    {
+      "path": "validation/playback-01/lib/public_demo_seed.dart",
+      "gitBlob": "ef59d8cfd466d9c5d17572a4dfbec98cd36628e9",
+      "sizeBytes": 2064,
+      "sha256": "18df72f8a098330804fb006388b61a133ba619ad2647cde1b04dace99064bab2"
     },
     {
       "path": "validation/playback-01/pubspec.lock",
@@ -3303,6 +3405,12 @@
       "sha256": "c5d683eaad4dc9ebccf3becd2df1569bc07c4aea020e510f1a8b77d5e742dae1"
     },
     {
+      "path": "validation/playback-01/test/client_n3_public_narration_scope_regression.dart",
+      "gitBlob": "169aeff48db12b5d811cc38dc1643ecec2f40a46",
+      "sizeBytes": 5462,
+      "sha256": "644907ac2f170b63ace46e4e65155541a578d4d865183a298cba77e51d9bbf36"
+    },
+    {
       "path": "validation/playback-01/test/client_narration_owner_test.dart",
       "gitBlob": "e7f1d092f1fdd50ba6d2c97d21678173105727a0",
       "sizeBytes": 5707,
@@ -3340,9 +3448,21 @@
     },
     {
       "path": "validation/playback-01/test/client_ui_n3_root_test.dart",
-      "gitBlob": "6fc6747cce6395505c52bb0a93b8d550818512bd",
-      "sizeBytes": 5399,
-      "sha256": "fb438db6a9cc70b829f3b91d2f96cfd42fa5a3e9d713abaa1cada90ac6073fff"
+      "gitBlob": "beac36f755074e94810e062a43a8fc3b80e015e4",
+      "sizeBytes": 5906,
+      "sha256": "090ab356bd47744f6431869b9df33cfe13b6947d8604f005ad358aed836e06ef"
+    },
+    {
+      "path": "validation/playback-01/test/client_ui_public_media_independent_qa_test.dart",
+      "gitBlob": "a84a809c06c1e3672aeec528af62137647783656",
+      "sizeBytes": 5864,
+      "sha256": "0afb7fb36d821f1779090ee4087f4922ac103560b1c50e1181c0f1f3c0ba13e6"
+    },
+    {
+      "path": "validation/playback-01/test/client_ui_public_media_test.dart",
+      "gitBlob": "f2893a70dd5a930f241da1ef37acbe40b7f3ff76",
+      "sizeBytes": 10723,
+      "sha256": "4e127b9be2da9c21b320756f98bb206dda9200c432eebc530ac4c6432c080602"
     },
     {
       "path": "validation/playback-01/test/client_ui_validation_frame_test.dart",
@@ -3429,6 +3549,12 @@
       "sha256": "8191526f3851dd7645786e7c098acfd6ca3bfafcf10ccff83dd402522722054c"
     },
     {
+      "path": "validation/playback-01/test/public_demo_test.dart",
+      "gitBlob": "af80a3030af46451c378d306074d548fc5aeb248",
+      "sizeBytes": 4784,
+      "sha256": "2b2f1513c3951fb63b1f6c947938c8c91a2aaa5cdb154c4797e85c19798f0199"
+    },
+    {
       "path": "validation/playback-01/test/support/composition_fixtures.dart",
       "gitBlob": "c31e41108b5c390159f4e1b844426f6d2a88c318",
       "sizeBytes": 3582,
@@ -3445,6 +3571,12 @@
       "gitBlob": "14fcb1599e48dc4c96c16104f88013c3ea08689b",
       "sizeBytes": 10591,
       "sha256": "c4c1db11ea8fbee08ae9df94fb2ee23c749def4b190a5c37e48b070e9a5d8cbd"
+    },
+    {
+      "path": "validation/playback-01/tool/build_public_demo.ps1",
+      "gitBlob": "87e3942d8994e2ae81400ba5d5fb0b98afe73093",
+      "sizeBytes": 1921,
+      "sha256": "38fba24058657e8a778b64e6dde2ddc8724c7d0e00f6bb02f47a0745dacf506b"
     },
     {
       "path": "validation/playback-01/windows/.gitignore",
@@ -3526,9 +3658,9 @@
     },
     {
       "path": "validation/playback-01/windows/runner/ordinary_ui_startup.cpp",
-      "gitBlob": "e6d7127173b0b43d925700de51647e1d11836a3e",
-      "sizeBytes": 28480,
-      "sha256": "df347eed34c7fa27d01d394fd1ab102dbe5eab4acf6de978c82fb9c07137e42d"
+      "gitBlob": "84a3df59163e6dfb5b36168675e3762db383f5fa",
+      "sizeBytes": 28760,
+      "sha256": "6dfa410fc4de87cb74acfb46a5cb362dbbf929518fe400878bb031a36ce94837"
     },
     {
       "path": "validation/playback-01/windows/runner/ordinary_ui_startup.h",
@@ -3574,9 +3706,9 @@
     },
     {
       "path": "validation/playback-01/windows/runner/tests/ordinary_ui_base_policy_test.cpp",
-      "gitBlob": "43e9ecb9d695322196db13d2c69fc9ccc2fee5f7",
-      "sizeBytes": 1720,
-      "sha256": "e3cda2395f91f8b80044db5dac334f3e3fa60f58f8853bdfb8fa1ff4418c1bc5"
+      "gitBlob": "d96414c23c6b80aab99a2b741c4a67a261b16e39",
+      "sizeBytes": 2262,
+      "sha256": "6aadcd9d2c1ff0bdf36b09f7c73f8cbad5c4b2e458da47acd5abdc3465f17dfb"
     },
     {
       "path": "validation/playback-01/windows/runner/tests/ordinary_ui_policy_test.cpp",
