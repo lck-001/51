@@ -4,6 +4,14 @@ import 'dart:io';
 import 'package:media_kit/media_kit.dart';
 import 'package:playback_core/playback_core.dart';
 
+final class _PlaybackCompletionPermit {
+  _PlaybackCompletionPermit(this.origin,this.player,this.segment);
+  final PlaybackToken origin;
+  final Player player;
+  int segment;
+  bool playReturned=false;
+}
+
 /// Single app-owned native pipeline. Raw callbacks never acquire newer tokens.
 final class MediaKitEngine implements PlaybackEngineAdapter {
   MediaKitEngine({
@@ -39,6 +47,10 @@ final class MediaKitEngine implements PlaybackEngineAdapter {
       _tainted = false,
       _pathConfirmed = false;
   int _availabilitySequence = 0;
+  int _completionSegment=0;
+  bool _transportRequestsPlaying=false;
+  bool _completionResetObserved=false;
+  _PlaybackCompletionPermit? _completionPermit;
   Timer? _loadDeadline;
   final Map<String, Object?> _diagnosticFacts = {};
   ({PlaybackToken token, int id, Duration target, bool submitted})? _seek;
@@ -209,6 +221,9 @@ final class MediaKitEngine implements PlaybackEngineAdapter {
       if (!_current(token)) return;
     }
     final source = resolve(item);
+    _completionSegment++;
+    _completionPermit=null;
+    _completionResetObserved=false;
     await _native<void>(
       token,
       () => _ensurePlayer.open(Media(source), play: false),
@@ -229,6 +244,10 @@ final class MediaKitEngine implements PlaybackEngineAdapter {
   @override
   Future<void> open(PlaybackItem item, PlaybackToken token) {
     if (!_adopt(token)) return Future.value();
+    _transportRequestsPlaying=false;
+    _completionSegment++;
+    _completionPermit=null;
+    _completionResetObserved=false;
     _item = item;
     _seek = null;
     _loadDeadline?.cancel();
@@ -242,6 +261,7 @@ final class MediaKitEngine implements PlaybackEngineAdapter {
   @override
   Future<void> play(PlaybackToken token) {
     if (!_adopt(token)) return Future.value();
+    _transportRequestsPlaying=true;
     return _serial(() async {
       if (!_current(token)) return;
       if (!await _native<bool>(token, () => beforePlay(token))) {
@@ -265,7 +285,14 @@ final class MediaKitEngine implements PlaybackEngineAdapter {
         if (!_current(token)) return;
       }
       _stopConfirmed = false;
-      await _native<void>(token, () => _ensurePlayer.play());
+      final player=_ensurePlayer;
+      if(!player.state.completed) _completionResetObserved=true;
+      final permit=_PlaybackCompletionPermit(token,player,_completionSegment);
+      _completionPermit=permit;
+      await _native<void>(token, player.play);
+      // Never reassign a permit after await: Open/Stop/paused Seek may already
+      // have revoked it. A late success can update only that old local object.
+      permit.playReturned=true;
       if (!_current(token)) {
         await _pauseNative(token);
         return;
@@ -277,6 +304,7 @@ final class MediaKitEngine implements PlaybackEngineAdapter {
   @override
   Future<void> pause(PlaybackToken token) {
     if (!_adopt(token)) return Future.value();
+    _transportRequestsPlaying=false;
     return _serial(() async {
       if (!_current(token)) return;
       await _pauseNative(token);
@@ -307,6 +335,17 @@ final class MediaKitEngine implements PlaybackEngineAdapter {
   @override
   Future<void> seek(Duration position, PlaybackToken token, int requestId) {
     if (!_adopt(token)) return Future.value();
+    final previous=_completionPermit;
+    _completionSegment++;
+    _completionResetObserved=false;
+    // Core's playing Seek has no second Play effect. Transfer only a successful
+    // same-generation playback admission; paused Seek starts without one.
+    if(_transportRequestsPlaying && previous!=null && previous.playReturned &&
+        previous.origin.sameSession(token) && identical(previous.player,_player)) {
+      previous.segment=_completionSegment;
+    } else {
+      _completionPermit=null;
+    }
     _seek = (token: token, id: requestId, target: position, submitted: false);
     return _serial(() async {
       if (!_current(token) || _seek?.id != requestId) return;
@@ -315,6 +354,9 @@ final class MediaKitEngine implements PlaybackEngineAdapter {
       }
       await _native<void>(token, () => _ensurePlayer.seek(position));
       if (!_current(token) || _seek?.id != requestId) return;
+      // Pinned media_kit seek resets its own completed state before returning.
+      // Observe that fact; never write or synthesize PlayerState.completed.
+      _completionResetObserved=!_ensurePlayer.state.completed;
       _seek = (token: token, id: requestId, target: position, submitted: true);
       await _sample(token);
     });
@@ -323,6 +365,10 @@ final class MediaKitEngine implements PlaybackEngineAdapter {
   @override
   Future<void> stop(PlaybackToken token) {
     if (!_adopt(token)) return Future.value();
+    _transportRequestsPlaying=false;
+    _completionSegment++;
+    _completionPermit=null;
+    _completionResetObserved=false;
     _loadDeadline?.cancel();
     _seek = null;
     return _serial(() async {
@@ -501,9 +547,30 @@ final class MediaKitEngine implements PlaybackEngineAdapter {
     final duration = length == null || !length.isFinite || length <= 0
         ? null
         : Duration(milliseconds: (length * 1000).round());
+    final nativeCompleted=player.state.completed;
+    if(!nativeCompleted) _completionResetObserved=true;
+    final permit=_completionPermit;
+    final admitted=permit!=null && permit.playReturned &&
+        permit.segment==_completionSegment && permit.origin.sameSession(token) &&
+        identical(permit.player,player);
+    _diagnosticFacts.addAll({
+      'nativeCompleted':nativeCompleted,
+      'completionPlaybackAdmitted':admitted,
+      'transportRequestsPlaying':_transportRequestsPlaying,
+      'completionSegment':_completionSegment,
+      'completionOriginGeneration':permit?.origin.generation,
+      'completionOriginEpoch':permit?.origin.commandEpoch,
+      'completionResetObserved':_completionResetObserved,
+      'completionAwaitingNativeCompleted':values[5]=='yes' && admitted && (!_completionResetObserved || !nativeCompleted) && _transportRequestsPlaying,
+    });
     final PlaybackActual actual;
-    if (values[5] == 'yes') {
+    if (values[5] == 'yes' && admitted && _completionResetObserved && nativeCompleted) {
       actual = PlaybackActual.ended;
+      _transportRequestsPlaying=false;
+    } else if(values[5]=='yes' && admitted && (!_completionResetObserved || !nativeCompleted) && _transportRequestsPlaying) {
+      // EOF may arrive before the actual completion callback. Do not publish a
+      // transient paused while the admitted transport is still requested playing.
+      actual = PlaybackActual.buffering;
     } else if (values[2] == 'yes') {
       actual = PlaybackActual.paused;
     } else if (hasPosition &&
