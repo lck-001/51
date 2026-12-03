@@ -1,0 +1,19 @@
+--- a/shiyu/validation/playback-01/android/app/build.gradle.kts
++++ b/shiyu/validation/playback-01/android/app/build.gradle.kts
+@@ -18,3 +18,3 @@
+         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+-        applicationId = "com.shiyu.probe.shiyu_playback_probe"
++        applicationId = "com.shiyu.probe.shiyu_playback_probe.demo"
+         // You can update the following values to match your application needs.
+--- a/shiyu/validation/playback-01/android/app/src/main/AndroidManifest.xml
++++ b/shiyu/validation/playback-01/android/app/src/main/AndroidManifest.xml
+@@ -8,3 +8,3 @@
+     <application
+-        android:label="拾语播放验证"
++        android:label="拾语公开示例"
+         android:name="${applicationName}"
+@@ -12,3 +12,3 @@
+         <activity
+-            android:name=".MainActivity"
++            android:name="com.shiyu.probe.shiyu_playback_probe.MainActivity"
+             android:exported="true"
