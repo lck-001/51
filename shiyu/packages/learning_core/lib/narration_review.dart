@@ -16,6 +16,7 @@ final class CandidateNarrationProjection {
     required this.candidate,
     required this.hasDurableLocalChoice,
     this.hasRunAdmission = false,
+    this.completedResultReady = false,
     this.selection,
     this.operation,
     this.resultDigest,
@@ -32,6 +33,10 @@ final class CandidateNarrationProjection {
   /// The selected operation durably admitted a run; this is not proof that a
   /// native process started or terminated. No admission means none could start.
   final bool hasRunAdmission;
+
+  /// Advisory read/confirmation qualification for a durable completed result.
+  /// It grants no worker execution or consent; preview still needs a Store permit.
+  final bool completedResultReady;
   final NarrationOperationView? operation;
   final String? resultDigest, confirmedVersionId;
   final int? attachedRevision;

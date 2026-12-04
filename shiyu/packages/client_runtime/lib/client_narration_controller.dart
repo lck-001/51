@@ -125,8 +125,7 @@ final class ClientNarrationController implements NarrationReviewPort {
           previewOwner != null &&
           !entry.readFailed &&
           !session.dirty &&
-          op?.state == NarrationOperationState.attached &&
-          op?.currentlyApplicable == true &&
+          state.completedResultReady &&
           state.resultDigest != null,
       preview: matching ? preview! : const NarrationPreviewView(),
     );
@@ -162,8 +161,7 @@ final class ClientNarrationController implements NarrationReviewPort {
           if (prior.candidate.revision != state.candidate.revision ||
               prior.operation?.operationId != state.operation?.operationId ||
               prior.resultDigest != state.resultDigest ||
-              state.operation?.state != NarrationOperationState.attached ||
-              state.operation?.currentlyApplicable != true) {
+              !state.completedResultReady) {
             _fenceObservedPreview(entry);
           }
           entry.state = state;
@@ -382,9 +380,7 @@ final class ClientNarrationController implements NarrationReviewPort {
       throw const LearningStoreException(LearningErrorCode.invalidState);
     if (kind == 'ready') {
       final digest = state.resultDigest, op = state.operation;
-      if (digest == null ||
-          op?.state != NarrationOperationState.attached ||
-          op?.currentlyApplicable != true)
+      if (digest == null || !state.completedResultReady)
         throw const LearningStoreException(LearningErrorCode.invalidState);
       final request = _confirmationRequest(
         entry,
@@ -721,9 +717,7 @@ final class _NarrationSession implements NarrationReviewSession {
           inputEpoch != editingEpoch)
         return;
       owner._sameIntent(entry.state, intended);
-      if (entry.state.operation?.state != NarrationOperationState.attached ||
-          entry.state.operation?.currentlyApplicable != true ||
-          entry.state.resultDigest == null)
+      if (!entry.state.completedResultReady || entry.state.resultDigest == null)
         throw const LearningStoreException(LearningErrorCode.invalidState);
       await preview.open(viewId: viewId, expected: intended);
     });

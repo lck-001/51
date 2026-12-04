@@ -251,8 +251,7 @@ final class ClientNarrationPreviewController implements NarrationPreviewOwner {
         expected.candidate.ownerId != scope.ownerId ||
         expected.confirmedVersionId != null ||
         expected.resultDigest == null ||
-        expected.operation?.state != NarrationOperationState.attached ||
-        expected.operation?.currentlyApplicable != true) {
+        !expected.completedResultReady) {
       return Future.error(
         const NarrationPreviewException(NarrationPreviewErrorCode.notReady),
       );

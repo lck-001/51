@@ -490,6 +490,9 @@ class _CandidateReviewSheetState extends State<CandidateReviewSheet> {
           ? '已加入文字学习，暂无配套音频。'
           : '已加入学习。';
     }
+    if (state.completedResultReady) {
+      return '朗读已准备好，待确认加入学习。';
+    }
     final op = state.operation;
     if (op == null)
       return view.availability == NarrationServiceAvailability.unavailable
@@ -563,8 +566,7 @@ class _CandidateReviewSheetState extends State<CandidateReviewSheet> {
     final op = projection.operation;
     final eligible =
         projection.confirmedVersionId == null &&
-        op?.state == NarrationOperationState.attached &&
-        op?.currentlyApplicable == true &&
+        projection.completedResultReady &&
         projection.resultDigest != null;
     final clean = _editable && !_dirty;
     final phase = preview.phase;
@@ -709,9 +711,7 @@ class _CandidateReviewSheetState extends State<CandidateReviewSheet> {
           NarrationOperationState.unknown,
         }.contains(op.state);
     final ready =
-        op?.state == NarrationOperationState.attached &&
-        op?.currentlyApplicable == true &&
-        projection.resultDigest != null;
+        projection.completedResultReady && projection.resultDigest != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

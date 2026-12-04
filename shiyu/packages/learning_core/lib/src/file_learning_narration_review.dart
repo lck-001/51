@@ -98,6 +98,8 @@ extension _FileLearningNarrationReview on FileLearningStore {
       scope: narrationScope,
       candidate: this._candidateView(c),
       hasDurableLocalChoice: choice != null,
+      completedResultReady:
+          op != null && this._completedNarrationResultEligible(op),
       hasRunAdmission: op?['runAdmission'] != null,
       selection: selected,
       operation: op == null ? null : this._narrationView(op),
@@ -159,7 +161,7 @@ extension _FileLearningNarrationReview on FileLearningStore {
       _fail(LearningErrorCode.invalidState);
     final b = binding as Map<String, dynamic>,
         op = this._narrationRecord(b['operationId'] as String);
-    if (op['state'] != 'attached' || !this._resultEligible(op))
+    if (!this._completedNarrationResultEligible(op))
       _fail(LearningErrorCode.invalidState);
     return _StoreNarrationPreviewPermit(
       issuer: this,
@@ -194,8 +196,7 @@ extension _FileLearningNarrationReview on FileLearningStore {
     final id = binding?['operationId'];
     if (id is! String) return false;
     final op = this._narrationRecord(id);
-    return op['state'] == 'attached' &&
-        this._resultEligible(op) &&
+    return this._completedNarrationResultEligible(op) &&
         _narrationPreviewStamp(c, op) == permit.stamp;
   }
 

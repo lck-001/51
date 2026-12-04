@@ -103,6 +103,66 @@ extension _FileLearningNarrationResults on FileLearningStore {
                 (op['runAdmission'] as Map?)?['runId'] == ticket.runId));
   }
 
+  // Completed audio survives owner retirement. Execution applicability does not.
+  // Existing schema-5 result validation proves the receipt, dispatch, voice,
+  // binding, terminal and registered artifact metadata; use those same checks.
+  bool _completedNarrationResultEligible(Map<String, dynamic> op) {
+    if (_closed ||
+        _narrationRetired ||
+        _hold != null ||
+        _narrationFences.contains(op['id']))
+      return false;
+    final c = (_data['candidates'] as Map)[op['candidateId']] as Map?;
+    final b = c?['narrationBinding'] as Map?;
+    final selection = c?['mediaSelection'] as Map?;
+    final intent = (_data['narrationResultIntents'] as Map)[op['id']] as Map?;
+    final receipt = (_data['narrationResultReceipts'] as Map)[op['id']] as Map?;
+    if (op['snapshotReady'] != true ||
+        c == null ||
+        b == null ||
+        intent == null ||
+        receipt == null ||
+        c['state'] != 'pendingReview' ||
+        c['revision'] != b['attachedRevision'] ||
+        selection?['mode'] != 'localOsTts' ||
+        selection?['operationId'] != op['id'] ||
+        b['operationId'] != op['id'] ||
+        receipt['status'] != 'attached' ||
+        intent['phase'] != 'registered' ||
+        c['materialId'] != op['materialId'] ||
+        c['materialVersionId'] != op['sourceVersionId'] ||
+        c['sourceTextSha256'] != op['sourceTextSha256'] ||
+        c['englishEpoch'] != op['englishEpoch'] ||
+        NarrationCodec.sha256Of(
+              NarrationEnglishText(
+                _candidateSentenceViews(c['sentences']).map((s) => s.english),
+              ),
+            ) !=
+            op['englishSha256'])
+      return false;
+    final retired =
+        op['state'] == 'stale' && op['reasonCode'] == 'owner_retired';
+    if (retired) {
+      final consent =
+          (_data['narrationConsents'] as Map)[op['consentId']] as Map?;
+      final payload = intent['payload'] as Map;
+      if (op['activeConsent'] != false ||
+          consent?['active'] != false ||
+          consent?['epoch'] != (op['consentEpoch'] as int) + 1 ||
+          op['fence'] != (payload['fence'] as int) + 1)
+        return false;
+    } else if (op['state'] != 'attached' || !_resultEligible(op)) {
+      return false;
+    }
+    try {
+      _validateNarrationJournal(_data);
+      _validateNarrationResults(_data);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<NarrationOperationView> _runNarration(String id, int expected) {
     if (_closed || _narrationRetired)
       return Future.error(
@@ -628,7 +688,7 @@ extension _FileLearningNarrationResults on FileLearningStore {
               binding['resultDigest'] != digest)
             _fail(LearningErrorCode.invalidState);
           final op = this._narrationRecord(binding['operationId'] as String);
-          if (op['state'] != 'attached' || !_resultEligible(op))
+          if (!_completedNarrationResultEligible(op))
             _fail(LearningErrorCode.invalidState);
           if ((_data['narrationReadyConfirmations'] as Map).length >= 64)
             _fail(LearningErrorCode.candidateLimitExceeded);
@@ -684,7 +744,7 @@ extension _FileLearningNarrationResults on FileLearningStore {
               jsonEncode(current['narrationBinding']) != jsonEncode(binding) ||
               op['revision'] != capture['opRevision'] ||
               op['fence'] != capture['opFence'] ||
-              !_resultEligible(op))
+              !_completedNarrationResultEligible(op))
             _fail(LearningErrorCode.revisionConflict);
           if ((_data['narrationReadyConfirmations'] as Map).length >= 64)
             _fail(LearningErrorCode.candidateLimitExceeded);
