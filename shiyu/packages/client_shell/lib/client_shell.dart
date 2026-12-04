@@ -16,6 +16,7 @@ export 'narration_review_port.dart';
 
 import 'src/candidate_review_sheet.dart';
 import 'src/assistant_connection_widgets.dart';
+import 'src/playback_host_policy.dart';
 
 part 'src/editor_action_visibility.dart';
 
@@ -2069,8 +2070,9 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
 
   bool _hasUsableReaderSession(PlaybackSnapshot? snapshot) =>
       snapshot != null &&
+      snapshot.item != null &&
       snapshot.engineAvailable &&
-      snapshot.hostReady &&
+      observedPlaybackHostPolicy(snapshot) &&
       snapshot.error == null &&
       snapshot.duration != null &&
       snapshot.duration! > Duration.zero &&
