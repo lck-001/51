@@ -1362,7 +1362,10 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
                   icon: Badge(
                     backgroundColor: ShiyuClientTokens.action,
                     textColor: ShiyuClientTokens.paper,
-                    label: Text('$_pendingCandidateCount'),
+                    // The button tooltip already announces this count.
+                    label: ExcludeSemantics(
+                      child: Text('$_pendingCandidateCount'),
+                    ),
                     child: const Icon(Icons.inbox_outlined),
                   ),
                 ),
