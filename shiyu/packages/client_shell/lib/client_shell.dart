@@ -999,26 +999,30 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
           sheetContext,
           FractionallySizedBox(
             heightFactor: .8,
-            child: Column(
-              children: [
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    key: const Key('reader-candidate-inbox-close'),
-                    onPressed: () => Navigator.of(sheetContext).pop(),
-                    child: const Text('返回阅读'),
-                  ),
-                ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: _candidateInbox(
-                      onSelected: (candidate) =>
-                          Navigator.of(sheetContext).pop(candidate),
+            child: Semantics(
+              container: true,
+              explicitChildNodes: true,
+              child: Column(
+                children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      key: const Key('reader-candidate-inbox-close'),
+                      onPressed: () => Navigator.of(sheetContext).pop(),
+                      child: const Text('返回阅读'),
                     ),
                   ),
-                ),
-              ],
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.all(16),
+                      children: _candidateInbox(
+                        onSelected: (candidate) =>
+                            Navigator.of(sheetContext).pop(candidate),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
