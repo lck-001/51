@@ -1069,7 +1069,9 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
                 style: TextStyle(fontSize: 12, height: 1.7),
               ),
               for (final candidate in pending)
-                ListTile(
+                Semantics(
+                  container: true,
+                  child: ListTile(
                   key: Key('candidate-review-${candidate.candidateId}'),
                   contentPadding: EdgeInsets.zero,
                   title: Text(
@@ -1084,6 +1086,7 @@ class _ShiyuClientShellState extends State<ShiyuClientShell> {
                   onTap: () => onSelected != null
                       ? onSelected(candidate)
                       : unawaited(_openCandidateReview(candidate)),
+                  ),
                 ),
             ],
           ),
