@@ -5,6 +5,30 @@ import 'package:playback_core/playback_core.dart';
 
 import '../learning_playback.dart';
 
+final class _CheckpointWriteWork {
+  _CheckpointWriteWork(this.store, this.generation, this.session, this.token);
+  final LearningStore store;
+  final int generation;
+  final LearningPlaybackSession session;
+  final PlaybackToken token;
+  Future<ProgressCheckpoint>? future;
+  ProgressCheckpoint? checkpoint;
+  AsyncError? failure;
+}
+
+final class _ClosingCheckpointCapture {
+  _ClosingCheckpointCapture({required this.store, required this.generation,
+    required this.session, required this.token, required this.sentenceId,
+    required this.position, required this.knownRevision});
+  final LearningStore store;
+  final int generation;
+  final LearningPlaybackSession session;
+  final PlaybackToken token;
+  final String sentenceId;
+  final Duration position;
+  final int knownRevision;
+}
+
 final class LearningPlaybackCoordinator {
   LearningPlaybackCoordinator({
     required LearningStore learning,
@@ -53,6 +77,17 @@ final class LearningPlaybackCoordinator {
   int? _savedMs;
   String? _savedSentence;
   Future<void> _saveTail = Future<void>.value();
+  _CheckpointWriteWork? _checkpointWrite, _closingWrite;
+  // Successful completed work is discarded. Every owned physical write
+  // failure remains sticky for final close, including superseded sessions.
+  final _checkpointWriteFailures = <_CheckpointWriteWork>[];
+  List<AsyncError>? _closeErrors;
+  Future<void>? _closeFuture;
+  /// Immutable snapshot of the original close failures, retaining their
+  /// original objects/stacks. An empty list is not close-success authority;
+  /// callers still await the exact original close future.
+  List<AsyncError> get closeFailures =>
+      List<AsyncError>.unmodifiable(_closeErrors ?? const <AsyncError>[]);
   LearningPlaybackSnapshot get current => LearningPlaybackSnapshot(
     phase: _phase,
     checkpointRevision: _revision,
@@ -470,17 +505,9 @@ final class LearningPlaybackCoordinator {
     final session = _session, version = _version;
     if (session == null || version == null || s.position < Duration.zero)
       return;
-    final anchors = version.sentences.where(
-      (a) =>
-          a.startMs != null &&
-          a.endMs != null &&
-          s.position.inMilliseconds >= a.startMs! &&
-          (s.position.inMilliseconds < a.endMs! ||
-              (s.position.inMilliseconds == version.media!.durationMs &&
-                  s.position.inMilliseconds == a.endMs!)),
-    );
-    if (anchors.isEmpty) return;
-    final sentence = anchors.first.sentenceId, generation = _generation;
+    final sentence = _checkpointSentence(version, s);
+    if (sentence == null) return;
+    final generation = _generation;
     _saveTail = _saveTail.then((_) async {
       if (!_own(generation) ||
           _session?.sessionId != session.sessionId ||
@@ -494,19 +521,12 @@ final class LearningPlaybackCoordinator {
       if (_savedMs == s.position.inMilliseconds && _savedSentence == sentence)
         return;
       try {
-        final checkpoint = await _learning.saveProgress(
-          session: session,
-          expectedRevision: _revision,
-          sentenceId: sentence,
-          position: s.position,
-        );
+        final checkpoint = await _writeCheckpoint(
+          generation: generation, session: session, token: s.token,
+          expectedRevision: _revision, sentenceId: sentence,
+          position: s.position);
         if (!_own(generation) || _session?.sessionId != session.sessionId)
           return;
-        if (!checkpoint.binding.sameAs(session.binding)) {
-          throw const LearningPlaybackException(
-            LearningPlaybackErrorCode.bindingMismatch,
-          );
-        }
         _revision = checkpoint.revision;
         _savedMs = checkpoint.position.inMilliseconds;
         _savedSentence = checkpoint.sentenceId;
@@ -519,6 +539,52 @@ final class LearningPlaybackCoordinator {
         _emit();
       }
     });
+  }
+
+  String? _checkpointSentence(LearningVersion version, PlaybackSnapshot s) {
+    final anchors = version.sentences.where(
+      (a) =>
+          a.startMs != null &&
+          a.endMs != null &&
+          s.position.inMilliseconds >= a.startMs! &&
+          (s.position.inMilliseconds < a.endMs! ||
+              (s.position.inMilliseconds == version.media!.durationMs &&
+                  s.position.inMilliseconds == a.endMs!)),
+    );
+    return anchors.isEmpty ? null : anchors.first.sentenceId;
+  }
+
+  Future<ProgressCheckpoint> _writeCheckpoint({required int generation,
+    required LearningPlaybackSession session, required PlaybackToken token,
+    required int expectedRevision, required String sentenceId,
+    required Duration position}) async {
+    if (_checkpointWrite != null) {
+      throw StateError('checkpoint_writer_overlap');
+    }
+    // Retain the work before the Store invocation, including synchronous
+    // throws and reentrant close callbacks. The same FIFO admits one at a time.
+    final work = _CheckpointWriteWork(_learning, generation, session, token);
+    _checkpointWrite = work;
+    try {
+      work.future = _learning.saveProgress(session: session,
+        expectedRevision: expectedRevision, sentenceId: sentenceId,
+        position: position);
+      final checkpoint = await work.future!;
+      work.checkpoint = checkpoint;
+      if (!checkpoint.binding.sameAs(session.binding)) {
+        throw const LearningPlaybackException(
+          LearningPlaybackErrorCode.bindingMismatch);
+      }
+      return checkpoint;
+    } catch (error, stack) {
+      final failure = AsyncError(error, stack);
+      work.failure = failure;
+      _checkpointWriteFailures.add(work);
+      _closeErrors?.add(failure);
+      Error.throwWithStackTrace(error, stack);
+    } finally {
+      if (identical(_checkpointWrite, work)) _checkpointWrite = null;
+    }
   }
 
   /// Open must use open(); explicit user playback commands share the Playback Interface.
@@ -584,19 +650,122 @@ final class LearningPlaybackCoordinator {
       );
   }
 
-  Future<void> close() async {
-    if (_closed) return;
+  Future<void> close() {
+    final original = _closeFuture;
+    if (original != null) return original;
+    // This original future exists before closed emit can reenter close().
+    final done = Completer<void>();
+    _closeFuture = done.future;
+    done.future.ignore();
+    _closeErrors = [
+      for (final work in _checkpointWriteFailures) work.failure!,
+    ];
+    _closeOnce().then<void>((_) => done.complete(),
+      onError: (Object error, StackTrace stack) => done.completeError(error, stack));
+    return done.future;
+  }
+
+  _ClosingCheckpointCapture? _captureClosingCheckpoint() {
+    if (_phase != LearningPlaybackPhase.ready || !_saving ||
+        _saveBlocked || _protectCheckpoint) return null;
+    final session = _session, version = _version, token = _token;
+    if (session == null || version == null || token == null) return null;
+    final snapshot = _playback.current;
+    if (!_loaded(snapshot) || snapshot.pendingSeek != null ||
+        snapshot.token != token || snapshot.position < Duration.zero) return null;
+    if (!version.binding.sameAs(session.binding)) {
+      throw const LearningPlaybackException(
+        LearningPlaybackErrorCode.bindingMismatch);
+    }
+    final sentence = _checkpointSentence(version, snapshot);
+    if (sentence == null) return null;
+    return _ClosingCheckpointCapture(store: _learning, generation: _generation,
+      session: session, token: snapshot.token, sentenceId: sentence,
+      position: snapshot.position, knownRevision: _revision);
+  }
+
+  Future<void> _saveClosingCheckpoint(_ClosingCheckpointCapture captured) async {
+    if (!identical(captured.store, _learning)) {
+      throw const LearningPlaybackException(
+        LearningPlaybackErrorCode.bindingMismatch);
+    }
+    // The original Store/session remain authoritative. No new open, session,
+    // revision guess or retry; a later safety Stop cannot replace this point.
+    final committed = await _learning.restoreProgress(
+      captured.session.binding.learningVersionId);
+    if (committed != null &&
+        !committed.binding.sameAs(captured.session.binding)) {
+      throw const LearningPlaybackException(
+        LearningPlaybackErrorCode.bindingMismatch);
+    }
+    if ((committed == null && captured.knownRevision != 0) ||
+        (committed != null && (committed.revision < 1 ||
+          committed.revision < captured.knownRevision))) {
+      throw const LearningPlaybackException(
+        LearningPlaybackErrorCode.checkpointFailed);
+    }
+    if (committed != null && committed.sentenceId == captured.sentenceId &&
+        committed.position.inMilliseconds == captured.position.inMilliseconds) return;
+    final expected = committed?.revision ?? 0;
+    final saved = await _writeCheckpoint(generation: captured.generation,
+      session: captured.session, token: captured.token,
+      expectedRevision: expected, sentenceId: captured.sentenceId,
+      position: captured.position);
+    if (saved.revision != expected + 1 || saved.sentenceId != captured.sentenceId ||
+        saved.position.inMilliseconds != captured.position.inMilliseconds) {
+      throw const LearningPlaybackException(
+        LearningPlaybackErrorCode.checkpointFailed);
+    }
+    // Closed formal state stays closed. Never invent a post-close revision
+    // event; the independently read Store checkpoint is the committed truth.
+  }
+
+  Future<void> _closeOnce() async {
+    final errors = _closeErrors!;
+    final acceptedTail = _saveTail;
+    _closingWrite = _checkpointWrite;
+    _ClosingCheckpointCapture? captured;
+    if (_saveBlocked && errors.isEmpty) {
+      errors.add(AsyncError(const LearningPlaybackException(
+        LearningPlaybackErrorCode.checkpointFailed), StackTrace.current));
+    }
+    try { captured = _captureClosingCheckpoint(); }
+    catch (error, stack) { errors.add(AsyncError(error, stack)); }
     _closed = true;
     _generation++;
     _saving = false;
     _session = null;
     _phase = LearningPlaybackPhase.closed;
-    _emit();
-    _signal();
-    await _subscription.cancel();
-    await _saveTail;
-    await _changes.close();
-    await _wake.close();
+    try { _emit(); } catch (error, stack) { errors.add(AsyncError(error, stack)); }
+    try { _signal(); } catch (error, stack) { errors.add(AsyncError(error, stack)); }
+    Future<void> settle(FutureOr<void> Function() action) async {
+      try { await Future<void>.sync(action); }
+      catch (error, stack) { errors.add(AsyncError(error, stack)); }
+    }
+    await settle(_subscription.cancel);
+    await settle(() => acceptedTail);
+    final originalWrite = _closingWrite;
+    if (_checkpointWrite != null || (originalWrite != null &&
+        originalWrite.checkpoint == null && originalWrite.failure == null)) {
+      errors.add(AsyncError(StateError('checkpoint_write_outcome_unknown'), StackTrace.current));
+    }
+    if (errors.isEmpty && captured != null) {
+      final previousFailures = _checkpointWriteFailures.length;
+      try { await _saveClosingCheckpoint(captured); }
+      catch (error, stack) {
+        // Physical write errors were already retained at their exact outcome.
+        // Read/CAS-protocol errors still need their own original error/stack.
+        if (!_checkpointWriteFailures.skip(previousFailures).any(
+            (work) => identical(work.failure?.error, error))) {
+          errors.add(AsyncError(error, stack));
+        }
+      }
+    }
+    await settle(_changes.close);
+    await settle(_wake.close);
     // Playback, native resources and caller-owned stores remain the app's responsibility.
+    if (errors.isNotEmpty) {
+      Error.throwWithStackTrace(errors.first.error, errors.first.stackTrace);
+    }
   }
 }

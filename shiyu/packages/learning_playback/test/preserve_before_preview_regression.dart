@@ -1,10 +1,11 @@
 import 'dart:async';
 
+import 'package:learning_core/learning_core.dart' show LearningErrorCode;
 import 'package:playback_core/playback_core.dart';
 
 import '../lib/learning_playback.dart';
 import 'controlled_playback.dart';
-import 'coordinator_regression.dart' show using;
+import 'coordinator_regression.dart' show using, expectOriginalStoreCloseError;
 import 'support.dart';
 
 Future<void> main() async {
@@ -148,6 +149,20 @@ Future<void> main() async {
         (await l.restoreProgress(v.binding.learningVersionId))!.position ==
             const Duration(milliseconds: 2700),
         'newer acknowledged progress is not blindly rebased or erased',
+      );
+      await expectOriginalStoreCloseError(r, LearningErrorCode.staleSession);
+      final recorded = r.coordinator.closeFailures.single;
+      final failedClose = r.coordinator.close();
+      var originalFailureRetained = false;
+      try {
+        await failedClose;
+      } catch (error, stack) {
+        originalFailureRetained = identical(error, recorded.error) &&
+            stack.toString() == recorded.stackTrace.toString();
+      }
+      expectThat(
+        originalFailureRetained && identical(failedClose, r.coordinator.close()),
+        'preview cleanup retains the original failed close Future, error and stack',
       );
     }),
   );

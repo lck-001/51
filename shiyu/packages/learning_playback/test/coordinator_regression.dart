@@ -9,7 +9,7 @@ import 'package:playback_core/playback_core.dart';
 
 import '../lib/learning_playback.dart';
 import 'controlled_playback.dart';
-import 'support.dart';
+import 'coordinator_regression_support.dart';
 
 const ownerA = 'synthetic-coordinator-owner-a';
 const ownerB = 'synthetic-coordinator-owner-b';
@@ -22,17 +22,28 @@ const pcmSource = ContentProvenance(
   reference: 'fixture:pcm-silence-no-speech',
 );
 
+final Object _owningLabCase=Object();
+
 Future<void> expectError(
   Future<dynamic> Function() action,
   Set<LearningPlaybackErrorCode> codes,
 ) async {
   try {
     await action();
-  } on LearningPlaybackException catch (error) {
+  } on LearningPlaybackException catch (error,stack) {
     expectThat(
       codes.contains(error.code),
       'unexpected coordination error: ${error.code.name}',
     );
+    // Only the original single-cache corruption negative can authorize its
+    // already-observed exact first sticky drain error, never a type-wide skip.
+    if(codes.length==1&&codes.contains(LearningPlaybackErrorCode.cacheCorrupt)&&
+        error.code==LearningPlaybackErrorCode.cacheCorrupt) {
+      final lab=Zone.current[_owningLabCase] as Lab?;
+      expectThat(lab!=null&&lab.caches.length==1,'expected corruption must belong to this case unique owned cache');
+      lab!.expectedCacheDrainErrors.putIfAbsent(lab.caches.single,()=>AsyncError(error,stack));
+      lab.observedExpectedCacheErrors.add(AsyncError(error,stack));
+    }
     return;
   }
   throw StateError(
@@ -53,6 +64,12 @@ class Lab {
   final List<MaterialStore> materials = [];
   final List<LearningStore> learnings = [];
   final List<Rig> rigs = [];
+  final caches=<FilePlayableCache>[];
+  final expectedCacheDrainErrors=<FilePlayableCache,AsyncError>{};
+  final observedExpectedCacheErrors=<AsyncError>[];
+  final _cacheClose=<FilePlayableCache,Future<void>>{};
+  final _learningClose=<LearningStore,Future<void>>{};
+  final _materialClose=<MaterialStore,Future<void>>{};
   Future<MaterialStore> material([String owner = ownerA]) async {
     final m = await FileMaterialStore.open(
       root: materialRoot,
@@ -68,8 +85,10 @@ class Lab {
     return l;
   }
 
-  FilePlayableCache cache(MaterialStore m, LearningStore l) =>
-      FilePlayableCache(root: cacheRoot, materials: m, learning: l);
+  FilePlayableCache cache(MaterialStore m,LearningStore l) {
+    final cache=FilePlayableCache(root:cacheRoot,materials:m,learning:l);
+    caches.add(cache);return cache;
+  }
   Future<LearningVersion> edition(
     MaterialStore m,
     LearningStore l, {
@@ -119,8 +138,9 @@ class Lab {
     Duration readiness = const Duration(seconds: 2),
     Duration seekTimeout = const Duration(seconds: 5),
   }) {
-    final r = Rig(l, cache, readiness: readiness, seekTimeout: seekTimeout);
-    rigs.add(r);
+    final r = Rig.uninitialized(l, cache);
+    rigs.add(r); // Retain before any real Core/Coordinator construction.
+    r.initialize(readiness:readiness,seekTimeout:seekTimeout);
     return r;
   }
 
@@ -137,31 +157,35 @@ class Lab {
     );
   }
 
-  Future<void> closeLearning(LearningStore l) async {
-    learnings.remove(l);
-    await l.close();
-  }
-
-  Future<void> closeMaterial(MaterialStore m) async {
-    materials.remove(m);
-    await m.close();
-  }
-
-  Future<void> closeRig(Rig r) async {
-    rigs.remove(r);
-    await r.close();
-  }
-
+  Future<void> closeLearning(LearningStore l) => _learningClose.putIfAbsent(l,() {
+    final work=Future<void>.sync(l.close);work.ignore();return work;
+  });
+  Future<void> closeMaterial(MaterialStore m) => _materialClose.putIfAbsent(m,() {
+    final work=Future<void>.sync(m.close);work.ignore();return work;
+  });
+  Future<void> closeRig(Rig r)=>r.close();
+  Future<void> closeCache(FilePlayableCache cache)=>_cacheClose.putIfAbsent(cache,() {
+    final work=() async {
+      final failures=<AsyncError>[];
+      try{cache.retire();}catch(error,stack){retainHarnessFailure(failures,error,stack);}
+      try{await cache.drain();}catch(error,stack) {
+        final expected=expectedCacheDrainErrors[cache];
+        if(expected==null||!identical(error,expected.error))retainHarnessFailure(failures,error,stack);
+      }
+      if(failures.isNotEmpty)throw HarnessFailures(failures);
+    }();work.ignore();return work;
+  });
   Future<void> finish() async {
-    for (final r in rigs.reversed.toList()) {
-      await closeRig(r);
+    final failures=<AsyncError>[];
+    Future<void> settle(Future<void> Function() action) async {
+      try{await Future<void>.sync(action);}
+      catch(error,stack){retainHarnessFailure(failures,error,stack);}
     }
-    for (final l in learnings.reversed.toList()) {
-      await closeLearning(l);
-    }
-    for (final m in materials.reversed.toList()) {
-      await closeMaterial(m);
-    }
+    for(final r in rigs.reversed.toList())await settle(()=>closeRig(r));
+    for(final cache in caches.reversed.toList())await settle(()=>closeCache(cache));
+    for(final l in learnings.reversed.toList())await settle(()=>closeLearning(l));
+    for(final m in materials.reversed.toList())await settle(()=>closeMaterial(m));
+    if(failures.isNotEmpty)throw HarnessFailures(failures);
   }
 }
 
@@ -172,31 +196,25 @@ class Opening {
 }
 
 class Rig {
-  Rig(
-    this.learning,
-    FilePlayableCache cache, {
-    required Duration readiness,
-    required Duration seekTimeout,
-  }) {
-    core = PlaybackController(
-      engine: engine,
-      system: system,
-      seekConfirmationTimeout: seekTimeout,
-    );
-    coordinator = LearningPlaybackCoordinator(
-      learning: learning,
-      playback: core,
-      mediaCache: cache,
-      readinessTimeout: readiness,
-    );
-    subscription = coordinator.snapshots.listen(seen.add);
+  Rig.uninitialized(this.learning,this.cache);
+  final FilePlayableCache cache;
+  bool coreCreated=false,coordinatorCreated=false;
+  void initialize({required Duration readiness,required Duration seekTimeout}) {
+    core=PlaybackController(engine:engine,system:system,seekConfirmationTimeout:seekTimeout);
+    coreCreated=true;
+    coordinator=LearningPlaybackCoordinator(learning:learning,playback:core,
+      mediaCache:cache,readinessTimeout:readiness);
+    coordinatorCreated=true;
+    subscription=coordinator.snapshots.listen(seen.add);
   }
   final LearningStore learning;
   final engine = ControlledEngine();
   final system = ControlledSystem();
   late final PlaybackController core;
   late final LearningPlaybackCoordinator coordinator;
-  late final StreamSubscription<LearningPlaybackSnapshot> subscription;
+  StreamSubscription<LearningPlaybackSnapshot>? subscription;
+  Object? expectedCoordinatorCleanupError;
+  Future<void>? _closeFuture;
   final seen = <LearningPlaybackSnapshot>[];
   Future<Opening> begin(
     LearningVersion v, {
@@ -254,31 +272,107 @@ class Rig {
     await settle();
   }
 
-  Future<void> close() async {
-    await coordinator.close();
-    await subscription.cancel();
-    await core.dispose();
-    await engine.source.close();
-    await system.source.close();
+  Future<void> close()=>_closeFuture??=_closeOnce();
+  Future<void> _closeOnce() async {
+    final failures=<AsyncError>[];
+    Future<void> settle(Future<void> Function() action,{Object? expected}) async {
+      try {await Future<void>.sync(action);}
+      catch(error,stack) {
+        if(expected==null||!identical(error,expected))retainHarnessFailure(failures,error,stack);
+      }
+    }
+    if(coordinatorCreated)await settle(coordinator.close,expected:expectedCoordinatorCleanupError);
+    await settle(()async{await subscription?.cancel();});
+    if(coreCreated)await settle(core.dispose);
+    await settle(engine.source.close);
+    await settle(system.source.close);
+    if(failures.isNotEmpty)throw HarnessFailures(failures);
   }
 }
 
 Future<void> using(Future<void> Function(Lab) body) =>
     inSandbox((directory) async {
       final lab = Lab(directory);
-      try {
-        await body(lab);
-      } finally {
-        await lab.finish();
-      }
+      final failures=<AsyncError>[];
+      try{await runZoned<Future<void>>(()=>body(lab),zoneValues:{_owningLabCase:lab});}
+      catch(error,stack){retainHarnessFailure(failures,error,stack);}
+      try{await lab.finish();}catch(error,stack){retainHarnessFailure(failures,error,stack);}
+      if(failures.isNotEmpty)throw HarnessFailures(failures);
     });
+
+final retainedCacheChildren=<RetainedCacheChild>[];
+final retainedChildFailures=<AsyncError>[];
+final class CacheChildResult {
+  CacheChildResult(this.code,this.text);
+  final int code;final String text;
+}
+final class RetainedCacheChild {
+  RetainedCacheChild(this.process); // Occupy the retained list before attaching.
+  final Process process;
+  Future<int>? terminal;
+  Future<String>? stdoutText;
+  Future<void>? stderrDrained,stdinClosed;
+  final _attachFailures=<AsyncError>[];
+  bool _attached=false;
+  Future<CacheChildResult>? _observed;
+  void attach() {
+    if(_attached)throw StateError('child-original-observations-already-attached');
+    _attached=true;
+    try{terminal=process.exitCode;terminal!.ignore();}
+    catch(error,stack){retainHarnessFailure(_attachFailures,error,stack);}
+    try{stdoutText=process.stdout.transform(utf8.decoder).join();stdoutText!.ignore();}
+    catch(error,stack){retainHarnessFailure(_attachFailures,error,stack);}
+    try{stderrDrained=process.stderr.drain<void>();stderrDrained!.ignore();}
+    catch(error,stack){retainHarnessFailure(_attachFailures,error,stack);}
+    try{stdinClosed=process.stdin.close();stdinClosed!.ignore();} // Exactly once.
+    catch(error,stack){retainHarnessFailure(_attachFailures,error,stack);}
+  }
+  Future<CacheChildResult> observeAll()=>_observed??=_observeOnce();
+  Future<CacheChildResult> _observeOnce() async {
+    final failures=<AsyncError>[..._attachFailures];
+    int? code;String? text;
+    Future<void> settle<T>(Future<T>? future,String name,void Function(T) accept) async {
+      if(future==null){failures.add(AsyncError(StateError('missing-child-$name-observation'),StackTrace.current));return;}
+      try{accept(await future);}catch(error,stack){retainHarnessFailure(failures,error,stack);}
+    }
+    // All original observations settle independently; one failure never skips
+    // terminal or either pipe or the original stdin-close Future.
+    await Future.wait<void>([
+      settle<int>(terminal,'terminal',(value){code=value;}),
+      settle<String>(stdoutText,'stdout',(value){text=value;}),
+      settle<void>(stderrDrained,'stderr',(_){}),
+      settle<void>(stdinClosed,'stdin-close',(_){}),
+    ]);
+    if(failures.isNotEmpty)throw HarnessFailures(failures);
+    if(code==null||text==null)throw StateError('child-original-results-unconfirmed');
+    return CacheChildResult(code!,text!);
+  }
+}
+
+Future<void> expectOriginalStoreCloseError(Rig rig,LearningErrorCode code) async {
+  Object? caught;StackTrace? originalStack;
+  final original=rig.coordinator.close();
+  try{await original;}catch(error,stack){caught=error;originalStack=stack;}
+  expectThat(caught is LearningStoreException&&caught.code==code,
+    'close must preserve the exact expected real LearningStore error code');
+  final ledger=rig.coordinator.closeFailures;
+  expectThat(ledger.length==1&&identical(ledger.single.error,caught)&&
+    ledger.single.stackTrace.toString().isNotEmpty&&originalStack!=null,
+    'exact one original Store error/stack must remain in closeFailures');
+  expectThat(identical(original,rig.coordinator.close()),'original failed close Future retained');
+  rig.expectedCoordinatorCleanupError=caught; // Only this exact case error may settle repeated close.
+}
 
 Future<void> verifyCacheInNewProcess(
   Lab lab,
   LearningVersion v,
   DateTime modified,
 ) async {
+  final packageFlags=Platform.executableArguments.where((v)=>v.startsWith('--packages=')).toList();
+  expectThat(packageFlags.length==1&&packageFlags.single.length>'--packages='.length,
+    'child must receive the exact original explicit package config');
   final process = await Process.start(Platform.resolvedExecutable, [
+    '--disable-dart-dev',packageFlags.single,
     Platform.script.toFilePath(),
     '--child-cache',
     lab.materialRoot.path,
@@ -287,18 +381,11 @@ Future<void> verifyCacheInNewProcess(
     v.binding.learningVersionId,
     modified.millisecondsSinceEpoch.toString(),
   ], workingDirectory: Directory.current.path);
-  final output = process.stdout.transform(utf8.decoder).join();
-  final errors = process.stderr.drain<void>();
-  int code;
-  try {
-    code = await process.exitCode.timeout(const Duration(seconds: 10));
-  } on TimeoutException {
-    process.kill();
-    await process.exitCode.timeout(const Duration(seconds: 3));
-    throw StateError('prepared cache child process timed out');
-  }
-  final text = await output;
-  await errors;
+  final child=RetainedCacheChild(process);
+  retainedCacheChildren.add(child); // Original process retained before any observer attaches.
+  child.attach();
+  final result=await child.observeAll();
+  final code=result.code,text=result.text; // No automatic kill/restart/timeout/root deletion.
   expectThat(
     code == 0 && text.trim() == 'CHILD_PREPARED_CACHE_REUSED',
     'new process must reuse the verified prepared file without rewriting it',
@@ -308,6 +395,8 @@ Future<void> verifyCacheInNewProcess(
 Future<void> childCache(List<String> args) async {
   MaterialStore? m;
   LearningStore? l;
+  FilePlayableCache? cache;
+  final failures=<AsyncError>[];
   try {
     m = await FileMaterialStore.open(
       root: Directory(args[1]),
@@ -315,7 +404,7 @@ Future<void> childCache(List<String> args) async {
     );
     l = await FileLearningStore.open(root: Directory(args[2]), materials: m);
     final session = await l.openPlayback(args[4]);
-    final cache = FilePlayableCache(
+    cache = FilePlayableCache(
       root: Directory(args[3]),
       materials: m,
       learning: l,
@@ -336,14 +425,15 @@ Future<void> childCache(List<String> args) async {
       session.resumeIntent == PlaybackIntent.paused,
       'new process source preparation cannot ask to Play',
     );
-    stdout.writeln('CHILD_PREPARED_CACHE_REUSED');
-  } catch (_) {
-    stdout.writeln('CHILD_PREPARED_CACHE_FAILED');
-    exitCode = 1;
-  } finally {
-    await l?.close();
-    await m?.close();
+  }catch(error,stack){retainHarnessFailure(failures,error,stack);}
+  finally {
+    try{cache?.retire();}catch(error,stack){retainHarnessFailure(failures,error,stack);}
+    try{await cache?.drain();}catch(error,stack){retainHarnessFailure(failures,error,stack);}
+    try{await l?.close();}catch(error,stack){retainHarnessFailure(failures,error,stack);}
+    try{await m?.close();}catch(error,stack){retainHarnessFailure(failures,error,stack);}
   }
+  if(failures.isEmpty)stdout.writeln('CHILD_PREPARED_CACHE_REUSED');
+  else {retainedChildFailures.addAll(failures);stdout.writeln('CHILD_PREPARED_CACHE_FAILED');exitCode=1;}
 }
 
 Future<void> main(List<String> args) async {
@@ -1020,6 +1110,7 @@ Future<void> main(List<String> args) async {
             stored.position == external.position,
         'stale coordinator revision must not blindly rebase and overwrite newer checkpoint',
       );
+      await expectOriginalStoreCloseError(r,LearningErrorCode.revisionConflict);
     }),
   );
 
@@ -1058,6 +1149,7 @@ Future<void> main(List<String> args) async {
             stored.position == external.position,
         'old session cannot relabel its native observation as the newer session',
       );
+      await expectOriginalStoreCloseError(r,LearningErrorCode.staleSession);
     }),
   );
   tests.finish();
