@@ -107,6 +107,8 @@ class StopFile implements File {
   @override
   Uri get uri => inner.uri;
   @override
+  File get absolute => StopFile(inner.absolute, point);
+  @override
   Future<String> readAsString({Encoding encoding = utf8}) =>
       inner.readAsString(encoding: encoding);
   @override

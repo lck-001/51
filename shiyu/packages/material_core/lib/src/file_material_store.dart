@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as hashes;
 
 import '../material_core.dart';
+import 'directory_listing.dart';
 
 /// A single-writer local cache, not account authentication or a cloud database.
 final class FileMaterialStore
@@ -224,8 +225,8 @@ final class FileMaterialStore
     await _directory(_partition);
     _artifacts = Directory('${_partition.path}/artifacts');
     await _directory(_artifacts);
-    final initialEntries = await _partition.list(followLinks: false).toList();
-    final initialBlobs = await _artifacts.list(followLinks: false).toList();
+    final initialEntries = await materialDirectoryEntries(_partition).toList();
+    final initialBlobs = await materialDirectoryEntries(_artifacts).toList();
     final fresh =
         initialBlobs.isEmpty &&
         initialEntries.every(
@@ -292,8 +293,8 @@ final class FileMaterialStore
         temp: _file('manifest.recovery.next'),
       );
     } else {
-      final entries = await _partition.list(followLinks: false).toList();
-      final blobs = await _artifacts.list(followLinks: false).toList();
+      final entries = await materialDirectoryEntries(_partition).toList();
+      final blobs = await materialDirectoryEntries(_artifacts).toList();
       if (issues.isNotEmpty ||
           blobs.isNotEmpty ||
           entries.any(
@@ -422,7 +423,7 @@ final class FileMaterialStore
         }
       }
     }
-    await for (final f in _artifacts.list(followLinks: false)) {
+    await for (final f in materialDirectoryEntries(_artifacts)) {
       final name = f.uri.pathSegments.last;
       if (name.endsWith('.blob')) {
         final id = name.substring(0, name.length - 5);
@@ -731,7 +732,7 @@ final class FileMaterialStore
   Future<int> _retainedBytes() async {
     var total = 0;
     try {
-      await for (final entry in _artifacts.list(followLinks: false)) {
+      await for (final entry in materialDirectoryEntries(_artifacts)) {
         if (await FileSystemEntity.type(entry.path, followLinks: false) !=
             FileSystemEntityType.file) {
           throw const MaterialStoreException(
